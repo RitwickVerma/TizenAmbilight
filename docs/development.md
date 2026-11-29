@@ -171,19 +171,22 @@ label) needs a pull request there as well as here, and the two copies must stay 
 
 ## Tizen 8 capture stub
 
-`libvideo-capture.so` is a thin wrapper that `dlopen`s `/prd/usr/lib/libvideo-capture-impl-sec.so` and
+`libvideo-capture.so` is a thin wrapper that `dlopen`s `libvideo-capture-impl-sec.so` (on the S90C from
+`/prd/usr/lib/`) and
 answers `-95` to every call if that fails. On a 2023 S90C (Tizen 8.0, partner-signed) it fails only because
 `impl-sec` lists `libtzcapturec.so` as `DT_NEEDED`, and opening that gives a sideloaded app `EPERM`.
 `impl-sec` calls `TZCAPTURE_*` only from its protected-content branch; normal capture is plain DRM ioctls.
 
 `VideoPlaneCapture.PreloadImpl` therefore tries the system `libtzcapturec.so` first and, only if that is
-refused, loads `res/libtzcapturec.so` `RTLD_GLOBAL` and then `impl-sec`. The dynamic linker satisfies the
+refused, loads `res/libtzcapturec.so` `RTLD_GLOBAL`. It then loads `impl-sec`, trying the `/prd/usr/lib`
+path, the sonames and the `/usr/lib` paths in turn (Tizen 6.0 has no `/prd`; reported in issue #2). The dynamic linker satisfies the
 `DT_NEEDED` entry from the already-loaded object of the same soname. The stub's functions all return -1, so
 protected content still fails and the DRM fallback still applies. The result is logged at startup and
 reported in telemetry (`tv` ... `preload=`).
 
 The `.so` is committed because the .NET-only build cannot compile C. To rebuild it
-(clang + lld, no Tizen SDK; TV userland is 32-bit ARM soft-float):
+(clang, lld and llvm-objcopy, no Tizen SDK; TV userland is 32-bit ARM soft-float). The script strips
+`.comment` and checks the result against `native/libtzcapturec.so.sha256`:
 
 ```bash
 TizenAmbilight/native/build.sh

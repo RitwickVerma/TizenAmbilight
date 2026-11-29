@@ -32,7 +32,7 @@ cd decoder-selftest
 python3 gen_testdata.py
 dotnet run --project DecoderSelfTest.csproj
 ```
-Expected: `PASSED 169   FAILED 0`.
+Expected: `PASSED 179   FAILED 0`.
 
 CI: `.gitlab-ci.yml` (lint job + one .NET build-and-test job; runs on the linked shared runner). The GitLab project push-mirrors every branch and tag to GitHub, where `.github/workflows/ci.yml` repeats the checks and `release.yml` publishes a GitHub Release with the TPK on a `vX.Y.Z` tag that must equal the manifest version. Apps2Samsung installs from that GitHub release.
 
@@ -47,6 +47,8 @@ CI: `.gitlab-ci.yml` (lint job + one .NET build-and-test job; runs on the linked
 | `TizenAmbilight/src/Lifecycle.cs` | Shutdown, log flush, blackout hold. |
 | `TizenAmbilight/src/Telemetry.cs` | `Stats` and the report builders. |
 | `TizenAmbilight/src/VideoPlaneCapture.cs` | Default backend: `dlopen`s `libvideo-capture`, fills NV12 buffers, YUV to RGB with HDR/gamut handling. |
+| `TizenAmbilight/src/VideoPlaneHdr.cs` | Part of `VideoPlaneCapture`: the per-channel PQ to linear-light HDR decode. |
+| `TizenAmbilight/src/VideoPlanePreload.cs` | Part of `VideoPlaneCapture`: loads the capture implementation, with the `libtzcapturec` stub where the TV refuses its own. |
 | `TizenAmbilight/native/` | Source + `build.sh` of the Tizen 8 `libtzcapturec.so` stub; the built `res/libtzcapturec.so` is committed. |
 | `TizenAmbilight/src/AvocHdr.cs` | Polls the TV's AVOC service (`libavoc.so`) for the content's HDR type and HDMI black level, on its own thread. |
 | `TizenAmbilight/src/SignalDetect.cs` | Chooses PQ vs SDR and full vs limited range: the TV's AVOC values first, else a guess from the luma histogram. Tested in the harness. |
@@ -82,6 +84,7 @@ CI: `.gitlab-ci.yml` (lint job + one .NET build-and-test job; runs on the linked
 - Python: stdlib `argparse` + `http.server`, shebang `python3`; no linter or type checker configured.
 - Commits: no enforced style; history uses `type: summary` (`security:`, `gitignore:`) with an explanatory body. Use conventional commits.
 - Never commit certs, keystores, tokens; run `python3 tools/check-secrets.py --staged` first.
+- CI runs the master copy of `tools/quality_gate.py` (vendored; the canonical copy and its tests live outside this repo, so don't edit it here). A change may not make things worse than its base: a file over 800 lines may not grow, broad catches (`catch { }`, `catch (Exception)`) may not increase in total, and a branch adds at most 400 lines unless a commit carries `Large-Change: <reason>`. A catch that must swallow says why in a comment on its line or the line above, one comment per catch: `// justified: <reason>`. Check before pushing: `python3 tools/quality_gate.py --base origin/master`.
 
 ## Pitfalls
 1. `tizen install` SIGKILLs the app; mid-capture this wedges the TV scaler (every later capture returns `rc=-2` until a TV power cycle; README: 3 of 3 deploys). Always set `pause` first (`a57ffb8`; `tools/control-server.py` docstring).

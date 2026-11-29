@@ -1,4 +1,5 @@
 using System;
+using System.Threading;
 
 namespace TizenAmbilight
 {
@@ -28,9 +29,12 @@ namespace TizenAmbilight
     /// </summary>
     public static class SignalDetect
     {
-        /// <summary>0 = always SDR, 1 = always HDR (PQ), 2 = detect (config/token <c>hdr</c>).</summary>
-        public static int HdrMode = 2;
-        /// <summary>0 = detect, 1 = always full, 2 = always limited (config/token <c>range</c>).</summary>
+        /// <summary>0 = always SDR, 1 = always HDR (PQ, the default), 2 = follow the TV / detect
+        /// (config/token <c>hdr</c>). 2 is opt-in until AVOC is validated beyond Tizen 8.</summary>
+        public static int HdrMode = 1;
+        /// <summary>0 = automatic, 1 = always full, 2 = always limited (config/token <c>range</c>). Automatic
+        /// follows the TV / picture only with <c>hdr=2</c>; a forced transfer keeps the range it always
+        /// had: full for PQ, limited for SDR.</summary>
         public static int RangeMode = 0;
 
         /// <summary>Detected state; read <see cref="UseHdr"/> / <see cref="UseLimited"/> for the
@@ -39,6 +43,20 @@ namespace TizenAmbilight
         /// <summary>The TV's own content type from <c>AvocHdr</c> (0 SDR, 1 HDR10, 2 HLG, 3 HDR10+, ...), or -1
         /// when unknown. In mode 2 it wins over the picture guess; only the range is still guessed.</summary>
         public static volatile int ExternalType = -1;
+        /// <summary>How long the TV's values stay trusted without a new answer (a hung avocd call).</summary>
+        public const long ExternalStaleMs = 5000;
+        static long _externalSeenMs;   // 0 = nothing to expire
+
+        /// <summary>AvocHdr got an answer at <paramref name="nowMs"/>.</summary>
+        public static void ExternalSeen(long nowMs) { Interlocked.Exchange(ref _externalSeenMs, nowMs); }
+
+        /// <summary>Forget the TV's values once they are older than <see cref="ExternalStaleMs"/>.</summary>
+        public static void ExpireExternal(long nowMs)
+        {
+            long seen = Interlocked.Read(ref _externalSeenMs);
+            if (seen != 0 && nowMs - seen > ExternalStaleMs) { ExternalType = -1; ExternalLimited = -1; }
+        }
+
         public static bool UseHdr
         {
             get
@@ -58,6 +76,7 @@ namespace TizenAmbilight
             get
             {
                 if (RangeMode != 0) return RangeMode == 2;
+                if (HdrMode != 2) return HdrMode == 0;
                 int x = ExternalLimited;
                 return x >= 0 ? x == 1 : DetLimited;
             }
@@ -83,12 +102,14 @@ namespace TizenAmbilight
         {
             DetHdr = true; DetLimited = false; _sdrEv = _fullEv = _limEv = 0; _lastSdrMs = 0;
             Switches = 0; LastP995 = LastLowFrac = LastBlack16Frac = 0; ExternalType = -1; ExternalLimited = -1;
+            Interlocked.Exchange(ref _externalSeenMs, 0);
         }
 
         /// <summary>Histogram a sparse grid (every 8th pixel each way: ~8k samples, well under 1 ms) of
         /// the active picture and update the detected state.</summary>
         public static void Observe(byte[] y, int stride, int top, int bottom, int left, int right, long nowMs)
         {
+            ExpireExternal(nowMs);
             if (y == null || bottom <= top || right <= left) return;
             Array.Clear(_hist, 0, 256);
             int n = 0;
@@ -104,6 +125,15 @@ namespace TizenAmbilight
             }
             if (n < 64) return;
             ObserveHistogram(_hist, n, nowMs);
+        }
+
+        /// <summary>Observe a captured frame inside its bars (negative bottom/right = the frame edge) and set
+        /// the input range for the decode.</summary>
+        public static void Observe(VideoPlaneResult vr, int top, int bottom, int left, int right)
+        {
+            Observe(vr.Y, vr.YStride > 0 ? vr.YStride : vr.W, top, bottom < 0 ? vr.H : bottom,
+                    left, right < 0 ? vr.W : right, Environment.TickCount64);
+            VideoPlaneCapture.InputLimited = UseLimited;
         }
 
         /// <summary>The decision on a ready histogram (split out for the host test harness).</summary>
@@ -147,7 +177,7 @@ namespace TizenAmbilight
         {
             return (UseHdr ? "pq" : "sdr") + "/" + (UseLimited ? "limited" : "full") +
                    " (from " + (HdrMode != 2 ? "config" : ExternalType >= 0 ? "tv type " + ExternalType : "picture") +
-                   "/" + (RangeMode != 0 ? "config" : ExternalLimited >= 0 ? "tv black level" : "picture") +
+                   "/" + (RangeMode != 0 || HdrMode != 2 ? "config" : ExternalLimited >= 0 ? "tv black level" : "picture") +
                    ", hdr=" + HdrMode + " range=" + RangeMode + " det=" + (DetHdr ? "pq" : "sdr") + "/" +
                    (DetLimited ? "limited" : "full") + ")";
         }

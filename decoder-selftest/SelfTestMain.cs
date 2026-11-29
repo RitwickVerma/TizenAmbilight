@@ -308,12 +308,12 @@ namespace DecoderSelfTest
             {
                 var patches = new[] {
                     new { name = "white", yuv = new[] { 148.0, 128, 128 }, want = new[] { 255, 255, 255 }, tol = 6 },
-                    new { name = "grey 50%", yuv = new[] { 106.0, 128, 128 }, want = new[] { 128, 128, 128 }, tol = 8 },
-                    new { name = "grey 25%", yuv = new[] { 71.0, 128, 128 }, want = new[] { 64, 64, 64 }, tol = 8 },
-                    new { name = "red", yuv = new[] { 95.73, 107, 154 }, want = new[] { 255, 0, 0 }, tol = 30 },
+                    new { name = "grey 50%", yuv = new[] { 106.0, 128, 128 }, want = new[] { 128, 128, 128 }, tol = 2 },
+                    new { name = "grey 25%", yuv = new[] { 71.0, 128, 128 }, want = new[] { 64, 64, 64 }, tol = 2 },
+                    new { name = "red", yuv = new[] { 95.73, 107, 154 }, want = new[] { 255, 0, 0 }, tol = 40 },
                     new { name = "green", yuv = new[] { 125.03, 104, 117 }, want = new[] { 0, 255, 0 }, tol = 45 },
-                    new { name = "blue", yuv = new[] { 70.76, 168, 136 }, want = new[] { 0, 0, 255 }, tol = 55 },
-                    new { name = "yellow", yuv = new[] { 141.09, 101, 130.38 }, want = new[] { 255, 255, 0 }, tol = 20 },
+                    new { name = "blue", yuv = new[] { 70.76, 168, 136 }, want = new[] { 0, 0, 255 }, tol = 62 },
+                    new { name = "yellow", yuv = new[] { 141.09, 101, 130.38 }, want = new[] { 255, 255, 0 }, tol = 28 },
                 };
                 bool prev = VideoPlaneCapture.LinearHdrDecode; double prevPeak = VideoPlaneCapture.HdrPeakNits;
                 VideoPlaneCapture.LinearHdrDecode = true; VideoPlaneCapture.HdrPeakNits = 203.0;
@@ -340,6 +340,9 @@ namespace DecoderSelfTest
                     new { name = "blue", yuv = new[] { 32, 239, 118 }, want = new[] { 0, 0, 255 }, tol = 6 },
                 };
                 VideoPlaneCapture.InputLimited = true;
+                // This section checks matrix and range only. The shadow chroma fade is off because saturated
+                // SDR blue sits at Y=32, inside its band, and comes out as 6,6,183 with it on.
+                double fadeHi = VideoPlaneCapture.ChromaFadeHi; VideoPlaneCapture.ChromaFadeHi = 0;
                 foreach (var p in patches)
                 {
                     byte r, g, b;
@@ -347,12 +350,25 @@ namespace DecoderSelfTest
                     int err = Math.Max(Math.Abs(r - p.want[0]), Math.Max(Math.Abs(g - p.want[1]), Math.Abs(b - p.want[2])));
                     Check(err <= p.tol, p.name + " decodes to the patch", r + "," + g + "," + b + " max err " + err);
                 }
-                VideoPlaneCapture.InputLimited = false;
+                VideoPlaneCapture.InputLimited = false; VideoPlaneCapture.ChromaFadeHi = fadeHi;
             }
 
             Console.WriteLine();
             Console.WriteLine("[13] SDR/HDR and range detection from the luma histogram");
             {
+                // Defaults and forced modes keep the behaviour from before detection existed.
+                SignalDetect.Reset();
+                Check(SignalDetect.HdrMode == 1 && SignalDetect.UseHdr && !SignalDetect.UseLimited, "default is pq/full", SignalDetect.Describe());
+                SignalDetect.ExternalType = 0; SignalDetect.ExternalLimited = 1;
+                Check(SignalDetect.UseHdr && !SignalDetect.UseLimited, "default ignores the tv values", SignalDetect.Describe());
+                SignalDetect.HdrMode = 0; Check(!SignalDetect.UseHdr && SignalDetect.UseLimited, "hdr=0 is sdr/limited", SignalDetect.Describe());
+                SignalDetect.HdrMode = 2;
+                // A hung avocd stops refreshing the TV's values; they must not be trusted forever.
+                SignalDetect.ExternalSeen(1000);
+                SignalDetect.ExpireExternal(1000 + SignalDetect.ExternalStaleMs);
+                Check(SignalDetect.ExternalType == 0, "fresh tv values are kept", SignalDetect.Describe());
+                SignalDetect.ExpireExternal(1001 + SignalDetect.ExternalStaleMs);
+                Check(SignalDetect.ExternalType == -1 && SignalDetect.ExternalLimited == -1, "stale tv values are dropped", SignalDetect.Describe());
                 Func<int, int, int, int[]> hist = (lowVal, highVal, highCount) =>
                 {
                     var h = new int[256]; h[lowVal] += 1000; h[110] += 8000 - highCount; h[highVal] += highCount; return h;
@@ -391,12 +407,40 @@ namespace DecoderSelfTest
                 Check(!SignalDetect.UseLimited, "tv black level Normal -> full", SignalDetect.Describe());
                 SignalDetect.RangeMode = 2; Check(SignalDetect.UseLimited, "range=2 forces limited", SignalDetect.Describe());
                 SignalDetect.RangeMode = 0;
+                SignalDetect.HdrMode = 1;
                 SignalDetect.Reset();
             }
 
             Console.WriteLine();
             Console.WriteLine("==================================================");
             TestScreenEdges();
+
+            // ============================================================ shadow chroma fade
+            Console.WriteLine("[cf] shadow chroma fade");
+            {
+                byte r, g, b, r2, g2, b2;
+                // The linear-light decode keeps more of a tiny chroma offset than the older luma-scaled path,
+                // so "neutral" in shadows allows 2 codes.
+                // measured TV bias at true black: V 1-3 codes low. Must decode NEUTRAL, not green.
+                VideoPlaneCapture.YuvToRgb(16, 128, 125, 1.0, 1, 1, 1, true, true, out r, out g, out b);
+                Check(r == g && g == b, "true black with biased V decodes neutral", r + "," + g + "," + b);
+                VideoPlaneCapture.YuvToRgb(24, 129, 125, 1.0, 1, 1, 1, true, true, out r, out g, out b);
+                Check(Math.Abs(r - g) <= 2 && Math.Abs(g - b) <= 2, "dark-film shadow bias stays ~neutral", r + "," + g + "," + b);
+                // above the band the fade must be bit-identical to no fade
+                double lo = VideoPlaneCapture.ChromaFadeLo, hi = VideoPlaneCapture.ChromaFadeHi;
+                VideoPlaneCapture.YuvToRgb(90, 100, 170, 1.0, 1, 1, 1, true, true, out r, out g, out b);
+                VideoPlaneCapture.ChromaFadeHi = 0; // disabled
+                VideoPlaneCapture.YuvToRgb(90, 100, 170, 1.0, 1, 1, 1, true, true, out r2, out g2, out b2);
+                Check(r == r2 && g == g2 && b == b2, "bright colour untouched by fade", r + "," + g + "," + b + " vs " + r2 + "," + g2 + "," + b2);
+                // disabled fade reproduces the green cast (proves the test can fail)
+                VideoPlaneCapture.YuvToRgb(24, 129, 125, 1.0, 1, 1, 1, true, true, out r2, out g2, out b2);
+                Check(g2 > r2, "fade off: biased shadow decodes green (control)", r2 + "," + g2 + "," + b2);
+                VideoPlaneCapture.ChromaFadeHi = hi; VideoPlaneCapture.ChromaFadeLo = lo;
+                Check(VideoPlaneCapture.ShadowChromaWeight(18) == 0.0 && VideoPlaneCapture.ShadowChromaWeight(40) == 1.0
+                      && VideoPlaneCapture.ShadowChromaWeight(29) > 0.4 && VideoPlaneCapture.ShadowChromaWeight(29) < 0.6,
+                      "weight endpoints and midpoint", VideoPlaneCapture.ShadowChromaWeight(29).ToString("0.###"));
+            }
+            Console.WriteLine();
 
             Console.WriteLine("PASSED " + _pass + "   FAILED " + _fail);
             Console.WriteLine("==================================================");

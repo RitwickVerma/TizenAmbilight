@@ -37,11 +37,19 @@ namespace TizenAmbilight
 
         public static volatile int LastRc = int.MinValue;
         public static volatile int LastType = -1;
-        public static long Polls, Failures, MaxMs;
-        public static string Status = "not started";
+        static long _polls, _failures, _maxMs;
+        // 64-bit counters written by the poll thread: Interlocked, or a 32-bit ARM reader can see a torn value.
+        public static long Polls { get { return Interlocked.Read(ref _polls); } }
+        public static long Failures { get { return Interlocked.Read(ref _failures); } }
+        public static long MaxMs { get { return Interlocked.Read(ref _maxMs); } }
+        public static volatile string Status = "not started";
+        /// <summary>Set by the power poll: no avocd requests while the panel is in standby.</summary>
+        public static volatile bool Standby;
 
         public static void Start(int intervalMs = 500)
         {
+            if (Status != "not started") return;
+            Status = "starting";
             var t = new Thread(() => Loop(intervalMs)) { IsBackground = true, Name = "avoc-hdr" };
             t.Start();
         }
@@ -51,14 +59,15 @@ namespace TizenAmbilight
             int consecutiveFail = 0;
             while (true)
             {
+                if (Standby) { Thread.Sleep(2000); continue; }
                 try
                 {
                     var sw = System.Diagnostics.Stopwatch.StartNew();
                     int type;
                     int rc = avoc_get_hdr_type(out type);
                     long ms = sw.ElapsedMilliseconds;
-                    Polls++;
-                    if (ms > MaxMs) MaxMs = ms;
+                    Interlocked.Increment(ref _polls);
+                    if (ms > MaxMs) Interlocked.Exchange(ref _maxMs, ms);
                     LastRc = rc;
                     if (rc == 0 && type >= 0 && type < 64)
                     {
@@ -67,14 +76,16 @@ namespace TizenAmbilight
                             Ambilight.L("avoc: content " + Name(LastType) + " -> " + Name(type));
                         LastType = type;
                         SignalDetect.ExternalType = type;
+                        SignalDetect.ExternalSeen(Environment.TickCount64);
                         Status = "ok";
                     }
                     else
                     {
-                        Failures++;
+                        Interlocked.Increment(ref _failures);
                         if (++consecutiveFail >= 3) { SignalDetect.ExternalType = -1; Status = "rc " + rc; }
                     }
                 }
+                // justified: an unhandled exception on this thread would take the service down
                 catch (Exception e)
                 {
                     // DllNotFound / EntryPointNotFound: this firmware has no AVOC; picture detection only.
@@ -92,17 +103,45 @@ namespace TizenAmbilight
         /// the picture guess. Failures here never stop the HDR poll.</summary>
         static void PollRange()
         {
+            PollBlackLevel();
+            PollPcMode();   // telemetry only, so its absence must not cost the black level
+        }
+
+        static bool _noBlackLevel, _noPcMode;
+
+        static void PollBlackLevel()
+        {
+            if (_noBlackLevel) return;
             try
             {
-                int v, pc;
+                int v;
                 int rc = avoc_get_hdmi_black_level(0, out v, 0);
                 int bl = rc == 0 ? v : -1;
                 if (bl != LastBlackLevel) Ambilight.L("avoc: black level " + LastBlackLevel + " -> " + bl);
                 LastBlackLevel = bl;
                 SignalDetect.ExternalLimited = bl == 1 ? 1 : bl == 2 ? 0 : -1;
+            }
+            catch (EntryPointNotFoundException e)
+            {
+                _noBlackLevel = true;
+                SignalDetect.ExternalLimited = -1;
+                Ambilight.L("avoc: no black level on this firmware: " + e.Message);
+            }
+        }
+
+        static void PollPcMode()
+        {
+            if (_noPcMode) return;
+            try
+            {
+                int pc;
                 LastPcMode = avoc_get_pc_mode(0, out pc) == 0 ? pc : -1;
             }
-            catch (Exception) { SignalDetect.ExternalLimited = -1; }
+            catch (EntryPointNotFoundException e)
+            {
+                _noPcMode = true;
+                Ambilight.L("avoc: no pc mode on this firmware: " + e.Message);
+            }
         }
 
         public static string Name(int t) { return t >= 0 && t < Names.Length ? Names[t] : t.ToString(); }

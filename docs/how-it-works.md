@@ -108,8 +108,9 @@ The plane carries **PQ (SMPTE ST 2084) HDR** codes for HDR content. Decoding the
 entire upper half of the signal. The rest of the chain follows from that:
 
 * **Which encoding, and which range.** It depends on the source: on an S90C the PC's HDMI input carried
-  full-range PQ, the Jellyfin app limited-range BT.709 for SDR files and limited-range PQ for HDR10. With
-  `hdr=2` / `range=0` (defaults) the app asks the TV: `AvocHdr` polls the AV output control service
+  full-range PQ, the Jellyfin app limited-range BT.709 for SDR files and limited-range PQ for HDR10. The
+  default, `hdr=1`, always decodes full-range PQ. With
+  `hdr=2` (and `range=0`) the app asks the TV: `AvocHdr` polls the AV output control service
   (`libavoc.so`) for the content's HDR type and the effective HDMI black level. Where that library is
   missing, `SignalDetect` guesses from the luma histogram (black at code 16 means limited; the 99.5th
   percentile separates PQ from SDR). SDR is decoded as BT.709.
@@ -117,8 +118,8 @@ entire upper half of the signal. The rest of the chain follows from that:
 * **Decode in linear light.** Matrix to R'G'B' (BT.2020 non-constant-luminance, full range), take each
   channel through the PQ EOTF (the transfer the signal was encoded with), convert BT.2020 -> 709 in
   linear light, scale by the largest channel above the reference white (`peak`) so highlights keep
-  their hue, and encode gamma 2.2 for the strip. Measured with full-screen sRGB patches on an S90C
-  (PC HDMI input, HDR desktop): red decodes to 247/23/2, blue to 49/20/255, greys within a few codes.
+  their hue, and encode gamma 2.4 for the strip. Measured with full-screen sRGB patches on an S90C
+  (PC HDMI input, HDR desktop): red decodes to 248/35/11, blue to 59/31/255, greys within one code of the earlier path.
   The earlier path scaled R'G'B' by one luma factor *in the PQ code domain* and then treated it as
   gamma-encoded. A saturated colour's PQ codes sit close together (sRGB red in a BT.2020 PQ container is
   134/84/56), so it kept about a third of the saturation: red reached the strip as 135/66/42 and most
@@ -321,6 +322,7 @@ WLED then reverts to its own stored colour, which is how an ambilight ends up gl
 * **A stale frame is not a live frame.** A closed or paused video leaves its last decoded frame in the
   plane, so capture keeps succeeding while the picture is frozen. A cheap Y-plane signature detects
   that and fades the strip out. It ramps up fast and down slowly, so resuming never feels laggy.
+  The hardware sampler skips this fade: it measures the picture as shown, so a static picture is real.
 * **Capture success is not evidence that the pipeline works.** Every safety mechanism reports its own
   counters in telemetry. Several of them exist because a silent failure was indistinguishable from a
   healthy run.

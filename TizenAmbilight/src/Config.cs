@@ -169,10 +169,11 @@ namespace TizenAmbilight
         /// unavailable.</summary>
         static void LoadConfigFile()
         {
-            string resDir = null;
-            try { resDir = Application.Current?.DirectoryInfo?.Resource; } catch { }
+            string resDir = ResDir();
+            VideoPlaneCapture.StubDir = resDir;   // set here, before the capture backend initialises
+            AvocHdr.Start();   // the TV's own SDR/HDR flag; SignalDetect falls back to the picture without it
             ConfigFile.Load(
-                string.IsNullOrEmpty(resDir) ? null : System.IO.Path.Combine(resDir, "config.json"),
+                System.IO.Path.Combine(resDir, "config.json"),
                 System.IO.Path.Combine(BinResDir(), "config.json"));
         }
 
@@ -262,7 +263,7 @@ namespace TizenAmbilight
             // reference TV it carried no letterbox rows and the row test only produced false
             // positives (observed cropping 25% of the picture). `barRows=1` re-enables it for a
             // device whose plane does carry them.
-            c.Bars = PrefInt("bars", 1) != 0;
+            c.Bars = PrefInt("bars", 0) != 0;   // OFF: one switch covers rows+columns, rows false-trigger
             c.BarRows = PrefInt("barRows", 0) != 0;
             // 18, not 24. A genuine bar reads the PQ black level (16, measured); dark PICTURE reads
             // 21-26, so 24 cropped real picture whenever a scene went dark. The detector also
@@ -288,7 +289,7 @@ namespace TizenAmbilight
             if (c.Floor > 255) c.Floor = 255;
             c.StaleMs = PrefDouble("staleMs", 6000);
             if (c.StaleMs < 0) c.StaleMs = 0;
-            c.StaleLevel = PrefDouble("staleLevel", 0.35);
+            c.StaleLevel = PrefDouble("staleLevel", 0);   // approved: frozen picture fades to black
             if (c.StaleLevel < 0) c.StaleLevel = 0;
             if (c.StaleLevel > 1.0) c.StaleLevel = 1.0;
             // 1.0 = no chroma exaggeration. Scaling chroma preserves hue and cannot create colour in
@@ -301,10 +302,10 @@ namespace TizenAmbilight
             if (c.Saturation > 4.0) c.Saturation = 4.0;
             // The plane carries PQ-encoded HDR on the reference TV (luma ceiling 148 on two unrelated
             // contents = the PQ code for 203 nits); hdr=1 forces that, as before.
-            // hdr: 0 = SDR, 1 = PQ, 2 = detect from the picture (SignalDetect, AVOC first; the default,
-            // because the Jellyfin app delivers SDR as limited-range BT.709 while the PC input is PQ).
-            // range: 0 = detect, 1 = full, 2 = limited.
-            SignalDetect.HdrMode = Math.Max(0, Math.Min(2, PrefInt("hdr", 2)));
+            // hdr: 0 = SDR, 1 = PQ (default), 2 = follow the TV (SignalDetect, AVOC first). Use 2 where
+            // sources differ: the Jellyfin app delivers SDR as limited-range BT.709, the PC input PQ.
+            // range: 0 = automatic (see SignalDetect.RangeMode), 1 = full, 2 = limited.
+            SignalDetect.HdrMode = Math.Max(0, Math.Min(2, PrefInt("hdr", 1)));
             SignalDetect.RangeMode = Math.Max(0, Math.Min(2, PrefInt("range", 0)));
             // HDR reference white in nits: what maps to full scale. 203 is the BT.2408 diffuse white.
             VideoPlaneCapture.HdrPeakNits = Math.Max(100.0, Math.Min(4000.0, PrefDouble("peak", 203.0)));

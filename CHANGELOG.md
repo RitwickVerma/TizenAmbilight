@@ -14,27 +14,35 @@ identifier.
   `TizenAmbilight/native/`) and loads it `RTLD_GLOBAL` before `impl-sec`, only when the system library is
   refused. Measured on a QE77S90C: `rc=0`, 960x540 NV12, ~33 ms per capture. The stub fails every call,
   so protected content still falls back to the sampler. Telemetry `tv` reports `preload=`.
+- **Tizen 6.0 (2021) library paths.** `impl-sec` is also looked up by soname and under `/usr/lib`, and
+  `preload=` lists the capture libraries found. Contributed by @rikels (build v11).
 
 ### Changed
-- **SDR/HDR and signal range follow the TV.** The decoder assumed full-range PQ for everything, but the
-  plane's encoding depends on the source: on an S90C the PC's HDMI input carried full-range PQ, the
-  Jellyfin app limited-range BT.709 for SDR files and limited-range PQ for HDR10. SDR in apps came out
-  too bright with shifted hues (pure green became #00ff91). The app now reads the TV's own content type
-  and HDMI black level from its AV output control service (`libavoc.so`: `avoc_get_hdr_type`,
-  `avoc_get_hdmi_black_level`) on a separate thread, and falls back to a luma-histogram guess on
-  firmware without it. `hdr` now defaults to `2` (follow the TV; `1` restores always-PQ), new `range`
-  setting and token (`0` = follow). The SDR path uses BT.709 instead of BT.601 and handles both ranges;
-  limited-range PQ is stretched before the HDR decode. Telemetry gains `signal` and `avoc`; harness
-  sections [12] and [13].
+- **SDR/HDR and signal range can follow the TV (`hdr=2`, opt-in).** The decoder assumed full-range PQ for
+  everything, but the plane's encoding depends on the source: on an S90C the PC's HDMI input carried
+  full-range PQ, the Jellyfin app limited-range BT.709 for SDR files and limited-range PQ for HDR10. SDR in
+  apps came out too bright with shifted hues (pure green became #00ff91). With `hdr=2` the app reads the
+  TV's own content type and HDMI black level from its AV output control service (`libavoc.so`) on a
+  separate thread, and falls back to a luma-histogram guess on firmware without it. The default stays
+  `hdr=1` (always full-range PQ); AVOC is only verified on Tizen 8. New `range` setting and token
+  (`0` = automatic). Telemetry gains `signal` and `avoc`; harness sections [12] and [13] (build v13).
+- **Changed meaning of `hdr=0`.** The SDR path now uses the BT.709 matrix instead of BT.601. It still
+  assumes limited range unless `range=1`.
+- **HLG** (`hdr=2` only) is decoded on that SDR path, with no BT.2020 -> 709 conversion.
 
 ### Fixed
+- **Sampler strip pumped on near-static pictures.** The stale-frame fade exists because the video plane
+  keeps a closed video's last frame; the sampler measures the picture as shown, so a static picture is
+  real. Its point spots read "frozen" whenever the edges were calm, so the strip dimmed after `staleMs`
+  and snapped back each time one spot moved (seen on Samsung's HDMI animation). The fade now applies to
+  the video plane and file backends only.
 - **HDR lost about two thirds of its saturation.** The HDR decode scaled R'G'B' by one luma factor in the
   PQ code domain and then treated the result as gamma-2.4 encoded. A saturated colour's PQ codes sit close
   together, so on an S90C (PC HDMI input, HDR desktop) pure red reached the strip as 135/66/42 and blue as
   54/34/93. Each channel now goes through the PQ EOTF, BT.2020 -> 709 in linear light, hue-preserving scale
-  above reference white, gamma 2.2 out: red 247/23/2, blue 49/20/255 on the same patches. The tone curve
+  above reference white, gamma 2.4 out, so greys do not move: red 248/35/11, blue 59/31/255 on the same patches. The tone curve
   stays luma-only. Token `hdrlin=0` restores the old path. Telemetry gains `plane_yuv` (raw zone-mean
-  Y/U/V, for fitting against test patches); harness section [11] checks measured patches.
+  Y/U/V, for fitting against test patches); harness section [11] checks measured patches. (build v12)
 
 ## [1.0.2] — 2026-11-21 (build v8)
 
