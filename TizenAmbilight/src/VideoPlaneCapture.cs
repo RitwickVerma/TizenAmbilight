@@ -190,7 +190,8 @@ namespace TizenAmbilight
         /// libtzcapturec.so is refused. Harmless where the system library loads (Tizen 9).</summary>
         static void PreloadImpl()
         {
-            if (string.IsNullOrEmpty(StubDir) || !File.Exists(ImplPath)) { PreloadStatus = "skipped"; return; }
+            if (string.IsNullOrEmpty(StubDir)) { PreloadStatus = "skipped (no StubDir)"; return; }
+            string found = FindImplLibs();
             dlerror();
             IntPtr tz = dlopen(TzLib, RTLD_LAZY | RTLD_GLOBAL);
             string tzState = "system";
@@ -199,10 +200,45 @@ namespace TizenAmbilight
                 string sysErr = DlErr();
                 tz = dlopen(Path.Combine(StubDir, TzLib), RTLD_NOW | RTLD_GLOBAL);
                 tzState = tz != IntPtr.Zero ? "stub (system: " + sysErr + ")" : "stub failed: " + DlErr();
-                if (tz == IntPtr.Zero) { PreloadStatus = "tzcapturec " + tzState; return; }
+                if (tz == IntPtr.Zero) { PreloadStatus = "tzcapturec " + tzState + " found=[" + found + "]"; return; }
             }
-            IntPtr impl = dlopen(ImplPath, RTLD_NOW | RTLD_GLOBAL);
-            PreloadStatus = "tzcapturec " + tzState + ", impl-sec " + (impl != IntPtr.Zero ? "loaded" : "failed: " + DlErr());
+            // The 2021 (Tizen 6.0) firmware ships a versioned name and not necessarily under /prd, so try
+            // every plausible spelling and report each outcome: this is a diagnostic path for unknown TVs.
+            string[] candidates = {
+                "/prd/usr/lib/libvideo-capture-impl-sec.so", "libvideo-capture-impl-sec.so.0.1.0",
+                "libvideo-capture-impl-sec.so", "/usr/lib/libvideo-capture-impl-sec.so.0.1.0",
+                "/usr/lib/libvideo-capture-impl-sec.so", "/prd/usr/lib/libvideo-capture-impl-sec.so.0.1.0" };
+            string tries = "";
+            foreach (string c in candidates)
+            {
+                dlerror();
+                IntPtr impl = dlopen(c, RTLD_NOW | RTLD_GLOBAL);
+                if (impl != IntPtr.Zero) { tries += c + "=loaded"; break; }
+                tries += c + "=" + DlErr() + "; ";
+            }
+            PreloadStatus = "tzcapturec " + tzState + ", impl-sec " + tries + " found=[" + found + "]";
+        }
+
+        /// <summary>Names of capture-related libraries on this TV, so a report shows where the
+        /// implementation actually lives.</summary>
+        static string FindImplLibs()
+        {
+            string r = "";
+            foreach (string d in new[] { "/usr/lib", "/prd/usr/lib", "/lib", "/usr/lib/arm-linux-gnueabi" })
+            {
+                try
+                {
+                    if (!Directory.Exists(d)) continue;
+                    foreach (string f in Directory.GetFiles(d))
+                    {
+                        string n = Path.GetFileName(f);
+                        if (n.Contains("video-capture") || n.Contains("tzcapture")) r += f + " ";
+                    }
+                }
+                catch (IOException e) { r += d + ":" + e.GetType().Name + " "; }
+                catch (UnauthorizedAccessException e) { r += d + ":" + e.GetType().Name + " "; }
+            }
+            return r.Length == 0 ? "none" : r.Trim();
         }
 
         static string DlErr() { IntPtr m = dlerror(); return m == IntPtr.Zero ? "?" : Marshal.PtrToStringAnsi(m); }
