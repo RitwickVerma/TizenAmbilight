@@ -15,6 +15,13 @@ identifier.
   refused. Measured on a QE77S90C: `rc=0`, 960x540 NV12, ~33 ms per capture. The stub fails every call,
   so protected content still falls back to the sampler. Telemetry `tv` reports `preload=`.
 
+### Fixed
+- **Sampler strip pumped on near-static pictures.** The stale-frame fade exists because the video plane
+  keeps a closed video's last frame; the sampler measures the picture as shown, so a static picture is
+  real. Its point spots read "frozen" whenever the edges were calm, so the strip dimmed after `staleMs`
+  and snapped back each time one spot moved (seen on Samsung's HDMI animation). The fade now applies to
+  the video plane and file backends only.
+
 ## [1.0.2] — 2026-11-21 (build v8)
 
 ### Removed
