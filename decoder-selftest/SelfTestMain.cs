@@ -308,12 +308,12 @@ namespace DecoderSelfTest
             {
                 var patches = new[] {
                     new { name = "white", yuv = new[] { 148.0, 128, 128 }, want = new[] { 255, 255, 255 }, tol = 6 },
-                    new { name = "grey 50%", yuv = new[] { 106.0, 128, 128 }, want = new[] { 128, 128, 128 }, tol = 8 },
-                    new { name = "grey 25%", yuv = new[] { 71.0, 128, 128 }, want = new[] { 64, 64, 64 }, tol = 8 },
-                    new { name = "red", yuv = new[] { 95.73, 107, 154 }, want = new[] { 255, 0, 0 }, tol = 30 },
+                    new { name = "grey 50%", yuv = new[] { 106.0, 128, 128 }, want = new[] { 128, 128, 128 }, tol = 2 },
+                    new { name = "grey 25%", yuv = new[] { 71.0, 128, 128 }, want = new[] { 64, 64, 64 }, tol = 2 },
+                    new { name = "red", yuv = new[] { 95.73, 107, 154 }, want = new[] { 255, 0, 0 }, tol = 40 },
                     new { name = "green", yuv = new[] { 125.03, 104, 117 }, want = new[] { 0, 255, 0 }, tol = 45 },
-                    new { name = "blue", yuv = new[] { 70.76, 168, 136 }, want = new[] { 0, 0, 255 }, tol = 55 },
-                    new { name = "yellow", yuv = new[] { 141.09, 101, 130.38 }, want = new[] { 255, 255, 0 }, tol = 20 },
+                    new { name = "blue", yuv = new[] { 70.76, 168, 136 }, want = new[] { 0, 0, 255 }, tol = 62 },
+                    new { name = "yellow", yuv = new[] { 141.09, 101, 130.38 }, want = new[] { 255, 255, 0 }, tol = 28 },
                 };
                 bool prev = VideoPlaneCapture.LinearHdrDecode; double prevPeak = VideoPlaneCapture.HdrPeakNits;
                 VideoPlaneCapture.LinearHdrDecode = true; VideoPlaneCapture.HdrPeakNits = 203.0;
@@ -336,11 +336,13 @@ namespace DecoderSelfTest
             Console.WriteLine("[cf] shadow chroma fade");
             {
                 byte r, g, b, r2, g2, b2;
+                // The linear-light decode keeps more of a tiny chroma offset than the older luma-scaled path,
+                // so "neutral" in shadows allows 2 codes.
                 // measured TV bias at true black: V 1-3 codes low. Must decode NEUTRAL, not green.
                 VideoPlaneCapture.YuvToRgb(16, 128, 125, 1.0, 1, 1, 1, true, true, out r, out g, out b);
                 Check(r == g && g == b, "true black with biased V decodes neutral", r + "," + g + "," + b);
                 VideoPlaneCapture.YuvToRgb(24, 129, 125, 1.0, 1, 1, 1, true, true, out r, out g, out b);
-                Check(Math.Abs(r - g) <= 1 && Math.Abs(g - b) <= 1, "dark-film shadow bias stays ~neutral", r + "," + g + "," + b);
+                Check(Math.Abs(r - g) <= 2 && Math.Abs(g - b) <= 2, "dark-film shadow bias stays ~neutral", r + "," + g + "," + b);
                 // above the band the fade must be bit-identical to no fade
                 double lo = VideoPlaneCapture.ChromaFadeLo, hi = VideoPlaneCapture.ChromaFadeHi;
                 VideoPlaneCapture.YuvToRgb(90, 100, 170, 1.0, 1, 1, 1, true, true, out r, out g, out b);

@@ -23,15 +23,13 @@ identifier.
   real. Its point spots read "frozen" whenever the edges were calm, so the strip dimmed after `staleMs`
   and snapped back each time one spot moved (seen on Samsung's HDMI animation). The fade now applies to
   the video plane and file backends only.
-
-### Fixed
 - **HDR lost about two thirds of its saturation.** The HDR decode scaled R'G'B' by one luma factor in the
   PQ code domain and then treated the result as gamma-2.4 encoded. A saturated colour's PQ codes sit close
   together, so on an S90C (PC HDMI input, HDR desktop) pure red reached the strip as 135/66/42 and blue as
   54/34/93. Each channel now goes through the PQ EOTF, BT.2020 -> 709 in linear light, hue-preserving scale
-  above reference white, gamma 2.2 out: red 247/23/2, blue 49/20/255 on the same patches. The tone curve
+  above reference white, gamma 2.4 out, so greys do not move: red 248/35/11, blue 59/31/255 on the same patches. The tone curve
   stays luma-only. Token `hdrlin=0` restores the old path. Telemetry gains `plane_yuv` (raw zone-mean
-  Y/U/V, for fitting against test patches); harness section [11] checks measured patches.
+  Y/U/V, for fitting against test patches); harness section [11] checks measured patches. (build v12)
 
 ## [1.0.2] — 2026-11-21 (build v8)
 

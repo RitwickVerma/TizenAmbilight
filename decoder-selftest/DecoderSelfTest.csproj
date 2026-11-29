@@ -24,6 +24,7 @@
     <Compile Include="../TizenAmbilight/src/Json.cs" />
     <Compile Include="../TizenAmbilight/src/VideoPlaneCapture.cs" />
     <Compile Include="../TizenAmbilight/src/VideoPlanePreload.cs" />
+    <Compile Include="../TizenAmbilight/src/VideoPlaneHdr.cs" />
     <Compile Include="../TizenAmbilight/src/ConfigFile.cs" />
     <Compile Include="../TizenAmbilight/src/PowerState.cs" />
   </ItemGroup>

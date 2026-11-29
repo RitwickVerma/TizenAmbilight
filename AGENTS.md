@@ -32,7 +32,7 @@ cd decoder-selftest
 python3 gen_testdata.py
 dotnet run --project DecoderSelfTest.csproj
 ```
-Expected: `PASSED 151   FAILED 0`.
+Expected: `PASSED 156   FAILED 0`.
 
 CI: `.gitlab-ci.yml` (lint job + one .NET build-and-test job; runs on the linked shared runner). The GitLab project push-mirrors every branch and tag to GitHub, where `.github/workflows/ci.yml` repeats the checks and `release.yml` publishes a GitHub Release with the TPK on a `vX.Y.Z` tag that must equal the manifest version. Apps2Samsung installs from that GitHub release.
 
@@ -47,6 +47,7 @@ CI: `.gitlab-ci.yml` (lint job + one .NET build-and-test job; runs on the linked
 | `TizenAmbilight/src/Lifecycle.cs` | Shutdown, log flush, blackout hold. |
 | `TizenAmbilight/src/Telemetry.cs` | `Stats` and the report builders. |
 | `TizenAmbilight/src/VideoPlaneCapture.cs` | Default backend: `dlopen`s `libvideo-capture`, fills NV12 buffers, YUV to RGB with HDR/gamut handling. |
+| `TizenAmbilight/src/VideoPlaneHdr.cs` | Part of `VideoPlaneCapture`: the per-channel PQ to linear-light HDR decode. |
 | `TizenAmbilight/src/VideoPlanePreload.cs` | Part of `VideoPlaneCapture`: loads the capture implementation, with the `libtzcapturec` stub where the TV refuses its own. |
 | `TizenAmbilight/native/` | Source + `build.sh` of the Tizen 8 `libtzcapturec.so` stub; the built `res/libtzcapturec.so` is committed. |
 | `TizenAmbilight/src/CaptureApi.cs` | Legacy file backend: P/Invoke of `dc_request_capture_to_file_sync` with the 296-byte request struct. |

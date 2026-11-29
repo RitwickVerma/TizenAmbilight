@@ -110,8 +110,8 @@ half of the signal. The rest of the chain follows from that:
 * **Decode in linear light.** Matrix to R'G'B' (BT.2020 non-constant-luminance, full range), take each
   channel through the PQ EOTF (the transfer the signal was encoded with), convert BT.2020 -> 709 in
   linear light, scale by the largest channel above the reference white (`peak`) so highlights keep
-  their hue, and encode gamma 2.2 for the strip. Measured with full-screen sRGB patches on an S90C
-  (PC HDMI input, HDR desktop): red decodes to 247/23/2, blue to 49/20/255, greys within a few codes.
+  their hue, and encode gamma 2.4 for the strip. Measured with full-screen sRGB patches on an S90C
+  (PC HDMI input, HDR desktop): red decodes to 248/35/11, blue to 59/31/255, greys within one code of the earlier path.
   The earlier path scaled R'G'B' by one luma factor *in the PQ code domain* and then treated it as
   gamma-encoded. A saturated colour's PQ codes sit close together (sRGB red in a BT.2020 PQ container is
   134/84/56), so it kept about a third of the saturation: red reached the strip as 135/66/42 and most
