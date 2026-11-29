@@ -23,9 +23,16 @@ namespace TizenAmbilight
         static bool _pauseLogged;
 
 
+        /// <summary>One-shot ACTION tokens (shutdown, crashtest) are ignored in the first body a process
+        /// sees. With auto-restart on, a body still holding `shutdown=1` would otherwise kill every fresh
+        /// process the moment it starts: a restart loop the strip never recovers from.</summary>
+        static bool _sawFirstBody;
+
         static void ApplyControl(string body, Config cfg, Stats st)
         {
             if (body == null) return;
+            bool actionsArmed = _sawFirstBody;
+            _sawFirstBody = true;
             foreach (string rawTok in body.Split(new[] { ',', '\n', '\r', ' ' }, StringSplitOptions.RemoveEmptyEntries))
             {
                 string tok = rawTok.Trim().ToLowerInvariant();
@@ -89,13 +96,22 @@ namespace TizenAmbilight
                     case "psleep":  if (iv >= -1 && iv <= 200) PpiCapture.SleepOverrideMs = iv; break;
                     case "pz":      if (iv >= 4 && iv <= 73) PpiCapture.PzRequested = iv; break;
                     // Exercises the shutdown path on demand (see SelfTestShutdown).
-                    case "shutdown": if (iv == 1) SelfTestShutdown(); break;
+                    case "shutdown": if (iv == 1 && actionsArmed) SelfTestShutdown(); break;
+                    // Abnormal-exit test for auto-restart: 1 = Exit(3), 2 = FailFast (abort).
+                    case "crashtest":
+                        if (!actionsArmed) break;
+                        if (iv == 1) { L("CRASHTEST: Environment.Exit(3)"); FlushLog(); Environment.Exit(3); }
+                        if (iv == 2) { L("CRASHTEST: FailFast"); FlushLog(); Environment.FailFast("crashtest"); }
+                        break;
                     // HDR reference luminance in nits: what maps to full scale. Content varies above
                     // it and anything higher clips to WHITE, so this is the per-content knob.
                     // hdrlin=0 returns to the older luma-scaled HDR decode (code-domain matrix), for A/B comparison.
                     case "hdrlin": if (dv == 0 || dv == 1) VideoPlaneCapture.LinearHdrDecode = dv != 0; break;
                     case "peak": if (dv >= 100.0 && dv <= 4000.0) VideoPlaneCapture.HdrPeakNits = dv; break;
                     case "black": if (dv >= 0.0 && dv <= 200.0) cfg.Black = dv; break;
+                    // Shadow chroma fade band in luma codes (cfhi <= cflo disables it).
+                    case "cflo": if (dv >= 0.0 && dv <= 255.0) VideoPlaneCapture.ChromaFadeLo = dv; break;
+                    case "cfhi": if (dv >= 0.0 && dv <= 255.0) VideoPlaneCapture.ChromaFadeHi = dv; break;
                     case "afast": if (dv >= 0.02 && dv <= 1.0) cfg.AlphaFast = dv; break;
                     case "acut":  if (dv >= 0.0 && dv <= 200.0) cfg.AlphaCut = dv; break;
                     case "spatial": if (dv >= 0.0 && dv <= 1.0) cfg.Spatial = dv; break;

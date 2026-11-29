@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Runtime.InteropServices;
 
 namespace TizenAmbilight
@@ -80,7 +79,7 @@ namespace TizenAmbilight
     /// No file is written, no /dev node is opened here, and no lock is taken (lockGlobal was measured
     /// to be actively harmful: 0/15 successes at ~1016 ms per call).
     /// </summary>
-    public static class VideoPlaneCapture
+    public static partial class VideoPlaneCapture
     {
         public const string BackendName = "video_plane";
         public const string LibName = "libvideo-capture.so.0.1.0";
@@ -164,48 +163,6 @@ namespace TizenAmbilight
         public static readonly List<object> ColorFormatProbe = new List<object>();
         public static IntPtr FunctionPointer { get { return _fn; } }
         public static bool Ready { get { return _call != null; } }
-
-        // ---- Tizen 8 (S90C): the implementation library behind libvideo-capture ----
-        // libvideo-capture.so is a thin wrapper that dlopens /prd/usr/lib/libvideo-capture-impl-sec.so and
-        // answers -95 ("Non implemented Function") for every call when that load fails. On the S90C it fails
-        // only because impl-sec lists libtzcapturec.so as DT_NEEDED and a sideloaded app gets EPERM opening
-        // it. impl-sec calls TZCAPTURE_* solely from scaler_capture_secure (protected content); the normal
-        // capture is plain DRM ioctls on /dev/dri/card1, which the app may open. The dynamic linker satisfies
-        // a DT_NEEDED entry from an already-loaded object of the same soname, so loading a stub
-        // libtzcapturec.so (res/, built from native/tzcapturec_stub.c) RTLD_GLOBAL first lets impl-sec load,
-        // and its constructor injects the real implementation into libvideo-capture. Measured 2026-11-15 on
-        // QE77S90C: rc=0 960x540, ~33 ms per capture. The stub fails every call, so protected content takes
-        // the secure branch, fails, and the existing rc=-4 -> sampler fallback still applies.
-        const string ImplPath = "/prd/usr/lib/libvideo-capture-impl-sec.so";
-        const string TzLib = "libtzcapturec.so";
-        const int RTLD_GLOBAL = 0x00100;
-
-        /// <summary>Folder holding the stub libtzcapturec.so (the app's res/). Set before <see cref="Init"/>;
-        /// null skips the preload.</summary>
-        public static string StubDir;
-        /// <summary>What the preload did, for the startup log and telemetry.</summary>
-        public static string PreloadStatus = "not attempted";
-
-        /// <summary>Make libvideo-capture-impl-sec.so loadable, using the stub only if the system's own
-        /// libtzcapturec.so is refused. Harmless where the system library loads (Tizen 9).</summary>
-        static void PreloadImpl()
-        {
-            if (string.IsNullOrEmpty(StubDir) || !File.Exists(ImplPath)) { PreloadStatus = "skipped"; return; }
-            dlerror();
-            IntPtr tz = dlopen(TzLib, RTLD_LAZY | RTLD_GLOBAL);
-            string tzState = "system";
-            if (tz == IntPtr.Zero)
-            {
-                string sysErr = DlErr();
-                tz = dlopen(Path.Combine(StubDir, TzLib), RTLD_NOW | RTLD_GLOBAL);
-                tzState = tz != IntPtr.Zero ? "stub (system: " + sysErr + ")" : "stub failed: " + DlErr();
-                if (tz == IntPtr.Zero) { PreloadStatus = "tzcapturec " + tzState; return; }
-            }
-            IntPtr impl = dlopen(ImplPath, RTLD_NOW | RTLD_GLOBAL);
-            PreloadStatus = "tzcapturec " + tzState + ", impl-sec " + (impl != IntPtr.Zero ? "loaded" : "failed: " + DlErr());
-        }
-
-        static string DlErr() { IntPtr m = dlerror(); return m == IntPtr.Zero ? "?" : Marshal.PtrToStringAnsi(m); }
 
         /// <summary>Idempotent. dlopen + dlsym + allocate the param struct and both planes ONCE.
         /// Returns null on success, or the error text.</summary>
@@ -470,6 +427,22 @@ namespace TizenAmbilight
         /// for dim ones. Live-tunable so the choice is per-content rather than a guess.</summary>
         public static double HdrPeakNits = 203.0;
 
+        /// <summary>Shadow chroma fade band (luma codes). Chroma is 0 at or below <see cref="ChromaFadeLo"/>,
+        /// untouched at or above <see cref="ChromaFadeHi"/>, smoothstep between. Hi &lt;= Lo disables the
+        /// fade. Live tokens `cflo` / `cfhi`; see YuvToRgb for why it exists.</summary>
+        public static double ChromaFadeLo = 18.0;
+        public static double ChromaFadeHi = 40.0;
+
+        public static double ShadowChromaWeight(int Y)
+        {
+            double lo = ChromaFadeLo, hi = ChromaFadeHi;
+            if (hi <= lo) return 1.0;
+            if (Y <= lo) return 0.0;
+            if (Y >= hi) return 1.0;
+            double t = (Y - lo) / (hi - lo);
+            return t * t * (3.0 - 2.0 * t);
+        }
+
         static bool _abiWarned;
 
         static byte[] _pqTable;
@@ -530,6 +503,14 @@ namespace TizenAmbilight
             // accepts 0..4) and means "no chroma", but forcing it to 1.0 made the setting silently do
             // nothing. Negative would INVERT the chroma axes, which is never intended.
             if (saturation < 0) saturation = 0;
+            // SHADOW CHROMA FADE. This TV's plane does not centre chroma on 128 near black: measured on
+            // saved and live frames, V reads 124.7-126.9 and U 126.7-129.5 even on TRUE black (luma 16).
+            // That fixed 1-3 code bias is invisible in bright scenes but, when luma is only a few codes
+            // above black, it IS most of the signal - it decodes as "less red" = green, and the adaptive
+            // dark-scene gamma then lifts it into a visible olive/teal glow. Fading chroma toward neutral
+            // below a shadow threshold removes it without inventing colour (it can only remove chroma)
+            // and leaves everything above ChromaFadeHi bit-identical. Smoothstep, so no visible knee.
+            saturation *= ShadowChromaWeight(Y);
             double u = 128.0 + (U - 128.0) * saturation;
             double v = 128.0 + (V - 128.0) * saturation;
 

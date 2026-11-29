@@ -74,7 +74,7 @@ namespace TizenAmbilight
         public const string AppId = "dev.ritwickverma.TizenAmbilight";
         // Bump this whenever behaviour changes. It sat at "v3" through the HDR decode, the BT.2020->709
         // gamut map and the adaptive tone curve, which made build identification useless in telemetry.
-        public const string Version = "v8";
+        public const string Version = "v11";
 
         // ---- failure handling ----
         const int FailSleepMs = 200;                     // pause after a frame-less iteration
@@ -166,6 +166,11 @@ namespace TizenAmbilight
             Config cfg = ReadConfig();
             _cfg = cfg;
 
+            // ONE process only, and never a restart storm (see Supervision.cs). Both run before any
+            // capture call, so a refused or cooling-down start touches nothing native.
+            if (!AcquireInstanceLock()) { L("another instance holds the lock: exiting"); Environment.Exit(0); }
+            CrashStormGuard(cfg);
+
             L("=== " + AppId + " " + Version + " starting ===");
             L(RecordedMeasurement);
             L("config: " + ConfigFile.Source + " (" + ConfigFile.Count + " keys)");
@@ -194,15 +199,13 @@ namespace TizenAmbilight
             string vErr = null;
             if (usePlane)
             {
-                VideoPlaneCapture.StubDir = ResDir();
                 vErr = VideoPlaneCapture.Init();
-                L("video-plane implementation preload: " + VideoPlaneCapture.PreloadStatus);
                 if (vErr != null) L("VIDEO-PLANE backend NOT ready: " + vErr +
-                                    " (set preference captureBackend=file to fall back)");
+                                    " (set preference captureBackend=file to fall back); preload: " + VideoPlaneCapture.PreloadStatus);
                 else L("video-plane backend ready: " + VideoPlaneCapture.ResolvedPath + " @ 0x" +
                        VideoPlaneCapture.FunctionPointer.ToInt64().ToString("x") +
                        " -> " + VideoPlaneCapture.PlaneW + "x" + VideoPlaneCapture.PlaneH +
-                       " NV12 in memory, NO file");
+                       " NV12 in memory, NO file; preload: " + VideoPlaneCapture.PreloadStatus);
             }
             string initErr = CaptureApi.Init();
             if (initErr != null) L("capture library NOT ready: " + initErr);
@@ -387,6 +390,12 @@ namespace TizenAmbilight
                         {
                             _appliedCtrl = ctrl;
                             ApplyControl(ctrl, cfg, st);
+                        }
+                        if (_capturePaused && PauseOrphaned())
+                        {
+                            L("PAUSE EXPIRED: control channel unreachable for " + PauseOrphanSec +
+                              " s, resuming capture on baked defaults");
+                            _capturePaused = false; _pauseLogged = false;
                         }
                         if (_capturePaused)
                         {
@@ -877,8 +886,12 @@ namespace TizenAmbilight
                     // capture it happily forever and the strip holds one colour. That is the "lights
                     // stuck then go black" feel. Ramp DOWN slowly once the picture has been frozen for
                     // StaleMs, but ramp back UP fast, so resuming is instant and cannot feel laggy.
+                    // Not on the sampler: it measures the composed picture as shown, so it cannot hold a
+                    // stale plane, and a static picture is really on screen. Its point samples also read
+                    // "frozen" whenever the edges are calm, so the fade pumped on near-static content (a flat
+                    // background with small moving objects): dim after 6 s, snap back when one spot moved.
                     double dimTarget = 1.0;
-                    if (cfg.StaleMs > 0 && st.LastContentChangeUtc != DateTime.MinValue)
+                    if (ppiDtSec <= 0 && cfg.StaleMs > 0 && st.LastContentChangeUtc != DateTime.MinValue)
                     {
                         double staleAge = (DateTime.UtcNow - st.LastContentChangeUtc).TotalMilliseconds;
                         if (staleAge > cfg.StaleMs) dimTarget = cfg.StaleLevel;

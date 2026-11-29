@@ -14,6 +14,15 @@ identifier.
   `TizenAmbilight/native/`) and loads it `RTLD_GLOBAL` before `impl-sec`, only when the system library is
   refused. Measured on a QE77S90C: `rc=0`, 960x540 NV12, ~33 ms per capture. The stub fails every call,
   so protected content still falls back to the sampler. Telemetry `tv` reports `preload=`.
+- **Tizen 6.0 (2021) library paths.** `impl-sec` is also looked up by soname and under `/usr/lib`, and
+  `preload=` lists the capture libraries found. Contributed by @rikels (build v11).
+
+### Fixed
+- **Sampler strip pumped on near-static pictures.** The stale-frame fade exists because the video plane
+  keeps a closed video's last frame; the sampler measures the picture as shown, so a static picture is
+  real. Its point spots read "frozen" whenever the edges were calm, so the strip dimmed after `staleMs`
+  and snapped back each time one spot moved (seen on Samsung's HDMI animation). The fade now applies to
+  the video plane and file backends only.
 
 ### Fixed
 - **HDR lost about two thirds of its saturation.** The HDR decode scaled R'G'B' by one luma factor in the
