@@ -17,6 +17,7 @@ trade-off, and it is the single most important thing to understand about it:
 | Surface | What it is | Who can reach it |
 |---|---|---|
 | Capture (`secvideo_api_capture_*`) | runs in-process on the TV | the app only |
+| `res/libtzcapturec.so` stub | loaded only when the TV refuses its own library; every function returns failure, so it cannot capture protected content | the app only |
 | WLED DRGB output | UDP :21324, **no authentication in the protocol** | anyone on the LAN can also send it, and WLED cannot tell senders apart |
 | Control channel (`<controlUrl>`) | HTTP GET of a plain-text token body | anyone who can reach the host |
 | Telemetry (`<probeEndpoint>/probe`) | unauthenticated HTTP POST of JSON | anyone who can reach the host |

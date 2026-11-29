@@ -199,15 +199,13 @@ namespace TizenAmbilight
             string vErr = null;
             if (usePlane)
             {
-                VideoPlaneCapture.StubDir = ResDir();
                 vErr = VideoPlaneCapture.Init();
-                L("video-plane implementation preload: " + VideoPlaneCapture.PreloadStatus);
                 if (vErr != null) L("VIDEO-PLANE backend NOT ready: " + vErr +
-                                    " (set preference captureBackend=file to fall back)");
+                                    " (set preference captureBackend=file to fall back); preload: " + VideoPlaneCapture.PreloadStatus);
                 else L("video-plane backend ready: " + VideoPlaneCapture.ResolvedPath + " @ 0x" +
                        VideoPlaneCapture.FunctionPointer.ToInt64().ToString("x") +
                        " -> " + VideoPlaneCapture.PlaneW + "x" + VideoPlaneCapture.PlaneH +
-                       " NV12 in memory, NO file");
+                       " NV12 in memory, NO file; preload: " + VideoPlaneCapture.PreloadStatus);
             }
             string initErr = CaptureApi.Init();
             if (initErr != null) L("capture library NOT ready: " + initErr);

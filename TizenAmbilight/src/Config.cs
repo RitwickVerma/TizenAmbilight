@@ -170,10 +170,10 @@ namespace TizenAmbilight
         /// unavailable.</summary>
         static void LoadConfigFile()
         {
-            string resDir = null;
-            try { resDir = Application.Current?.DirectoryInfo?.Resource; } catch { }
+            string resDir = ResDir();
+            VideoPlaneCapture.StubDir = resDir;   // set here, before the capture backend initialises
             ConfigFile.Load(
-                string.IsNullOrEmpty(resDir) ? null : System.IO.Path.Combine(resDir, "config.json"),
+                System.IO.Path.Combine(resDir, "config.json"),
                 System.IO.Path.Combine(BinResDir(), "config.json"));
         }
 
