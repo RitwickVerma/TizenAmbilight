@@ -79,7 +79,7 @@ namespace TizenAmbilight
     /// No file is written, no /dev node is opened here, and no lock is taken (lockGlobal was measured
     /// to be actively harmful: 0/15 successes at ~1016 ms per call).
     /// </summary>
-    public static class VideoPlaneCapture
+    public static partial class VideoPlaneCapture
     {
         public const string BackendName = "video_plane";
         public const string LibName = "libvideo-capture.so.0.1.0";
@@ -186,6 +186,7 @@ namespace TizenAmbilight
 
             try
             {
+                if (PreloadStatus == "not attempted") PreloadImpl();
                 IntPtr err0 = dlerror();
                 _lib = dlopen(LibName, RTLD_NOW);
                 if (_lib == IntPtr.Zero)
