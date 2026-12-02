@@ -74,7 +74,7 @@ namespace TizenAmbilight
         public const string AppId = "dev.ritwickverma.TizenAmbilight";
         // Bump this whenever behaviour changes. It sat at "v3" through the HDR decode, the BT.2020->709
         // gamut map and the adaptive tone curve, which made build identification useless in telemetry.
-        public const string Version = "v10";
+        public const string Version = "v14";
 
         // ---- failure handling ----
         const int FailSleepMs = 200;                     // pause after a frame-less iteration
@@ -201,11 +201,11 @@ namespace TizenAmbilight
             {
                 vErr = VideoPlaneCapture.Init();
                 if (vErr != null) L("VIDEO-PLANE backend NOT ready: " + vErr +
-                                    " (set preference captureBackend=file to fall back)");
+                                    " (set preference captureBackend=file to fall back); preload: " + VideoPlaneCapture.PreloadStatus);
                 else L("video-plane backend ready: " + VideoPlaneCapture.ResolvedPath + " @ 0x" +
                        VideoPlaneCapture.FunctionPointer.ToInt64().ToString("x") +
                        " -> " + VideoPlaneCapture.PlaneW + "x" + VideoPlaneCapture.PlaneH +
-                       " NV12 in memory, NO file");
+                       " NV12 in memory, NO file; preload: " + VideoPlaneCapture.PreloadStatus);
             }
             string initErr = CaptureApi.Init();
             if (initErr != null) L("capture library NOT ready: " + initErr);

@@ -300,6 +300,40 @@ namespace DecoderSelfTest
                 Check(PowerStateProbe.ExtractStringValue("{}", "PowerState") == null, "absent key returns null", "");
             }
 
+            // ============================================================ 11. HDR decode against measured patches
+            // Plane Y/U/V measured on a QE77S90C (PC HDMI input, KDE HDR desktop) for full-screen sRGB patches,
+            // 2026-11-15. The decode must give the patch back, within a tolerance for 8-bit plane rounding.
+            Console.WriteLine();
+            Console.WriteLine("[11] HDR (PQ, BT.2020) decode of measured S90C patches");
+            {
+                var patches = new[] {
+                    new { name = "white", yuv = new[] { 148.0, 128, 128 }, want = new[] { 255, 255, 255 }, tol = 6 },
+                    new { name = "grey 50%", yuv = new[] { 106.0, 128, 128 }, want = new[] { 128, 128, 128 }, tol = 2 },
+                    new { name = "grey 25%", yuv = new[] { 71.0, 128, 128 }, want = new[] { 64, 64, 64 }, tol = 2 },
+                    new { name = "red", yuv = new[] { 95.73, 107, 154 }, want = new[] { 255, 0, 0 }, tol = 40 },
+                    new { name = "green", yuv = new[] { 125.03, 104, 117 }, want = new[] { 0, 255, 0 }, tol = 45 },
+                    new { name = "blue", yuv = new[] { 70.76, 168, 136 }, want = new[] { 0, 0, 255 }, tol = 62 },
+                    new { name = "yellow", yuv = new[] { 141.09, 101, 130.38 }, want = new[] { 255, 255, 0 }, tol = 28 },
+                };
+                bool prev = VideoPlaneCapture.LinearHdrDecode; double prevPeak = VideoPlaneCapture.HdrPeakNits;
+                VideoPlaneCapture.LinearHdrDecode = true; VideoPlaneCapture.HdrPeakNits = 203.0;
+                foreach (var p in patches)
+                {
+                    double y = p.yuv[0], cb = p.yuv[1] - 128, cr = p.yuv[2] - 128;
+                    int r, g, b;
+                    VideoPlaneCapture.PqDecodeLinear(y + 1.4746 * cr, y - 0.164553 * cb - 0.571353 * cr, y + 1.8814 * cb, true, out r, out g, out b);
+                    int err = Math.Max(Math.Abs(r - p.want[0]), Math.Max(Math.Abs(g - p.want[1]), Math.Abs(b - p.want[2])));
+                    Check(err <= p.tol, p.name + " decodes to the patch", r + "," + g + "," + b + " max err " + err);
+                    // The tolerances are fitted to this decode, so also check saturation directly: the old
+                    // code-domain path kept a third of it (red 135/66/42, blue 54/34/93) and must fail here.
+                    if (p.name == "red")
+                        Check(r - Math.Max(g, b) >= 180, "red keeps its saturation (R - max(G,B) >= 180)", (r - Math.Max(g, b)).ToString());
+                    if (p.name == "blue")
+                        Check(b - Math.Max(r, g) >= 160, "blue keeps its saturation (B - max(R,G) >= 160)", (b - Math.Max(r, g)).ToString());
+                }
+                VideoPlaneCapture.LinearHdrDecode = prev; VideoPlaneCapture.HdrPeakNits = prevPeak;
+            }
+
             Console.WriteLine();
             Console.WriteLine("==================================================");
             TestScreenEdges();
@@ -324,6 +358,12 @@ namespace DecoderSelfTest
                 VideoPlaneCapture.YuvToRgb(24, 129, 125, 1.0, 1, 1, 1, true, true, out r2, out g2, out b2);
                 Check(g2 > r2, "fade off: biased shadow decodes green (control)", r2 + "," + g2 + "," + b2);
                 VideoPlaneCapture.ChromaFadeHi = hi; VideoPlaneCapture.ChromaFadeLo = lo;
+                // a REAL colour at low luma is not a bias: saturated blue (BT.709 limited, Y=32) keeps its chroma
+                VideoPlaneCapture.YuvToRgb(32, 240, 118, 1.0, 1, 1, 1, false, false, out r, out g, out b);
+                VideoPlaneCapture.ChromaFadeHi = 0;
+                VideoPlaneCapture.YuvToRgb(32, 240, 118, 1.0, 1, 1, 1, false, false, out r2, out g2, out b2);
+                VideoPlaneCapture.ChromaFadeHi = hi;
+                Check(r == r2 && g == g2 && b == b2, "saturated blue near black keeps its chroma", r + "," + g + "," + b + " vs fade off " + r2 + "," + g2 + "," + b2);
                 Check(VideoPlaneCapture.ShadowChromaWeight(18) == 0.0 && VideoPlaneCapture.ShadowChromaWeight(40) == 1.0
                       && VideoPlaneCapture.ShadowChromaWeight(29) > 0.4 && VideoPlaneCapture.ShadowChromaWeight(29) < 0.6,
                       "weight endpoints and midpoint", VideoPlaneCapture.ShadowChromaWeight(29).ToString("0.###"));
