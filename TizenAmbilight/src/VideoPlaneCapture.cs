@@ -427,11 +427,15 @@ namespace TizenAmbilight
         /// for dim ones. Live-tunable so the choice is per-content rather than a guess.</summary>
         public static double HdrPeakNits = 203.0;
 
-        /// <summary>Shadow chroma fade band (luma codes). Chroma is 0 at or below <see cref="ChromaFadeLo"/>,
-        /// untouched at or above <see cref="ChromaFadeHi"/>, smoothstep between. Hi &lt;= Lo disables the
-        /// fade. Live tokens `cflo` / `cfhi`; see YuvToRgb for why it exists.</summary>
+        /// <summary>Shadow chroma fade band (luma codes). At or below <see cref="ChromaFadeLo"/> the chroma vector
+        /// loses <see cref="ChromaBiasCodes"/>, at or above <see cref="ChromaFadeHi"/> it is untouched, smoothstep
+        /// between. Hi &lt;= Lo disables the fade. Live tokens `cflo` / `cfhi`; see YuvToRgb for why it exists.</summary>
         public static double ChromaFadeLo = 18.0;
         public static double ChromaFadeHi = 40.0;
+
+        /// <summary>Largest chroma offset the plane shows on neutral shadows (measured up to ~3.5 codes, see
+        /// YuvToRgb); the fade removes this much chroma at black and nothing above the band.</summary>
+        public const double ChromaBiasCodes = 4.0;
 
         public static double ShadowChromaWeight(int Y)
         {
@@ -510,9 +514,26 @@ namespace TizenAmbilight
             // dark-scene gamma then lifts it into a visible olive/teal glow. Fading chroma toward neutral
             // below a shadow threshold removes it without inventing colour (it can only remove chroma)
             // and leaves everything above ChromaFadeHi bit-identical. Smoothstep, so no visible knee.
-            saturation *= ShadowChromaWeight(Y);
-            double u = 128.0 + (U - 128.0) * saturation;
-            double v = 128.0 + (V - 128.0) * saturation;
+            //
+            // The fade SHRINKS the chroma vector by up to ChromaBiasCodes rather than scaling it by the
+            // weight. Scaling left a fraction of the bias that the linear HDR decode turned back into a
+            // 2-code green cast (24/129/125 -> 15/17/17), and it also faded REAL colour: saturated blue sits
+            // at a low luma (Y=32 limited) with 100+ codes of chroma and lost a third of it. Shrinking
+            // removes a bias-sized offset only, so a neutral shadow decodes neutral and a strong colour
+            // keeps all of its chroma.
+            double cbIn = U - 128.0, crIn = V - 128.0;
+            double shrink = ChromaBiasCodes * (1.0 - ShadowChromaWeight(Y));
+            if (shrink > 0.0)
+            {
+                double mag = Math.Sqrt(cbIn * cbIn + crIn * crIn);
+                // Taper off above twice the bias, gone at four times: a strong colour loses nothing.
+                // (Slope -1/2 at most, so the mapping stays monotonic in magnitude.)
+                if (mag > 2.0 * ChromaBiasCodes) shrink *= Math.Max(0.0, (4.0 * ChromaBiasCodes - mag) / (2.0 * ChromaBiasCodes));
+                double keep = mag > shrink ? (mag - shrink) / mag : 0.0;
+                cbIn *= keep; crIn *= keep;
+            }
+            double u = 128.0 + cbIn * saturation;
+            double v = 128.0 + crIn * saturation;
 
             int R, G, B;
             if (hdr)

@@ -26,12 +26,13 @@ namespace TizenAmbilight
         /// <summary>PQ code (0..255, 1/16 steps) to linear light relative to <see cref="HdrPeakNits"/>.</summary>
         static double PqLinear(double code)
         {
-            if (_pqLin == null || _pqLinPeak != HdrPeakNits)
+            double want = HdrPeakNits;   // read once: a live `peak` token must not tag a table with the wrong peak
+            if (_pqLin == null || _pqLinPeak != want)
             {
                 var t = new double[4081];
-                double peak = HdrPeakNits <= 0.0 ? 203.0 : HdrPeakNits;
+                double peak = want <= 0.0 ? 203.0 : want;
                 for (int i = 0; i < t.Length; i++) t[i] = PqNitsExact(i / 16.0) / peak;
-                _pqLin = t; _pqLinPeak = HdrPeakNits;
+                _pqLin = t; _pqLinPeak = want;
             }
             if (code <= 0.0) return 0.0;
             if (code >= 255.0) return _pqLin[4080];
