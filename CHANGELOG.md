@@ -42,7 +42,14 @@ identifier.
   54/34/93. Each channel now goes through the PQ EOTF, BT.2020 -> 709 in linear light, hue-preserving scale
   above reference white, gamma 2.4 out, so greys do not move: red 248/35/11, blue 59/31/255 on the same patches. The tone curve
   stays luma-only. Token `hdrlin=0` restores the old path. Telemetry gains `plane_yuv` (raw zone-mean
-  Y/U/V, for fitting against test patches); harness section [11] checks measured patches. (build v12)
+  Y/U/V, for fitting against test patches); harness section [11] checks measured patches and that red and
+  blue keep their saturation. (build v12)
+- **Shadow chroma fade left a green cast in HDR and faded real colour.** The fade scaled chroma by its
+  weight, so a dark HDR shadow with the plane's 1-3 code chroma bias still decoded 15/17/17 through the
+  linear decode, and saturated colours at low luma (BT.709 blue, Y=32) lost a third of their chroma. The
+  fade now shrinks the chroma vector by up to 4 codes (the measured bias), tapering to nothing for chroma
+  above 16 codes: the same shadow decodes 16/16/16, saturated blue is unchanged, and nothing above the
+  band changes. (build v14)
 
 ## [1.0.2] — 2026-11-21 (build v8)
 
