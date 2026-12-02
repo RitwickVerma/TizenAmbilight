@@ -24,8 +24,10 @@ identifier.
   apps came out too bright with shifted hues (pure green became #00ff91). With `hdr=2` the app reads the
   TV's own content type and HDMI black level from its AV output control service (`libavoc.so`) on a
   separate thread, and falls back to a luma-histogram guess on firmware without it. The default stays
-  `hdr=1` (always full-range PQ); AVOC is only verified on Tizen 8. New `range` setting and token
-  (`0` = automatic). Telemetry gains `signal` and `avoc`; harness sections [12] and [13] (build v13).
+  `hdr=1` (always full-range PQ); AVOC is only verified on Tizen 8, so the poller starts only when `hdr=2`
+  is selected and the default path never calls avocd. `hdr` values other than 0, 1 and 2 still mean PQ.
+  New `range` setting and token (`0` = automatic). Telemetry gains `signal` and `avoc`; harness sections
+  [12] and [13] (build v13). The shadow chroma fade is keyed on the range-expanded luma. (build v15)
 - **Changed meaning of `hdr=0`.** The SDR path now uses the BT.709 matrix instead of BT.601. It still
   assumes limited range unless `range=1`.
 - **HLG** (`hdr=2` only) is decoded on that SDR path, with no BT.2020 -> 709 conversion.

@@ -15,6 +15,10 @@ namespace TizenAmbilight
     /// The call is a synchronous request to a system service, so it runs on its own thread, never in the
     /// render loop. If the library or symbol is missing (other models), or the call fails, the poller stops
     /// and <see cref="SignalDetect"/> falls back to guessing from the picture.
+    ///
+    /// Opt-in: the thread starts only when <c>hdr=2</c> (config or control token) and does not call avocd
+    /// while another mode is selected. It is validated on Tizen 8 only, and the black-level and PC-mode
+    /// signatures come from disassembly, so the default path never touches avocd.
     /// </summary>
     public static class AvocHdr
     {
@@ -46,9 +50,11 @@ namespace TizenAmbilight
         /// <summary>Set by the power poll: no avocd requests while the panel is in standby.</summary>
         public static volatile bool Standby;
 
+        static int _started;
+
         public static void Start(int intervalMs = 500)
         {
-            if (Status != "not started") return;
+            if (Interlocked.Exchange(ref _started, 1) != 0) return;
             Status = "starting";
             var t = new Thread(() => Loop(intervalMs)) { IsBackground = true, Name = "avoc-hdr" };
             t.Start();
@@ -59,7 +65,7 @@ namespace TizenAmbilight
             int consecutiveFail = 0;
             while (true)
             {
-                if (Standby) { Thread.Sleep(2000); continue; }
+                if (Standby || SignalDetect.HdrMode != 2) { Thread.Sleep(2000); continue; }
                 try
                 {
                     var sw = System.Diagnostics.Stopwatch.StartNew();
@@ -121,11 +127,13 @@ namespace TizenAmbilight
                 LastBlackLevel = bl;
                 SignalDetect.ExternalLimited = bl == 1 ? 1 : bl == 2 ? 0 : -1;
             }
-            catch (EntryPointNotFoundException e)
+            // A missing symbol or a failing call both disable this one call, logged once.
+            // justified: like the hdr call, any exception here would end the poll thread and the service
+            catch (Exception e)
             {
                 _noBlackLevel = true;
                 SignalDetect.ExternalLimited = -1;
-                Ambilight.L("avoc: no black level on this firmware: " + e.Message);
+                Ambilight.L("avoc: black level disabled: " + e.GetType().Name + " " + e.Message);
             }
         }
 
@@ -137,10 +145,12 @@ namespace TizenAmbilight
                 int pc;
                 LastPcMode = avoc_get_pc_mode(0, out pc) == 0 ? pc : -1;
             }
-            catch (EntryPointNotFoundException e)
+            // justified: see PollBlackLevel.
+            catch (Exception e)
             {
                 _noPcMode = true;
-                Ambilight.L("avoc: no pc mode on this firmware: " + e.Message);
+                LastPcMode = -1;
+                Ambilight.L("avoc: pc mode disabled: " + e.GetType().Name + " " + e.Message);
             }
         }
 

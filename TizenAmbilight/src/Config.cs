@@ -171,7 +171,6 @@ namespace TizenAmbilight
         {
             string resDir = ResDir();
             VideoPlaneCapture.StubDir = resDir;   // set here, before the capture backend initialises
-            AvocHdr.Start();   // the TV's own SDR/HDR flag; SignalDetect falls back to the picture without it
             ConfigFile.Load(
                 System.IO.Path.Combine(resDir, "config.json"),
                 System.IO.Path.Combine(BinResDir(), "config.json"));
@@ -305,7 +304,10 @@ namespace TizenAmbilight
             // hdr: 0 = SDR, 1 = PQ (default), 2 = follow the TV (SignalDetect, AVOC first). Use 2 where
             // sources differ: the Jellyfin app delivers SDR as limited-range BT.709, the PC input PQ.
             // range: 0 = automatic (see SignalDetect.RangeMode), 1 = full, 2 = limited.
-            SignalDetect.HdrMode = Math.Max(0, Math.Min(2, PrefInt("hdr", 1)));
+            // Any other non-zero value meant PQ before mode 2 existed, so it still does.
+            int hdrPref = PrefInt("hdr", 1);
+            SignalDetect.HdrMode = hdrPref == 0 ? 0 : hdrPref == 2 ? 2 : 1;
+            if (SignalDetect.HdrMode == 2) AvocHdr.Start();   // opt-in: the default never touches avocd
             SignalDetect.RangeMode = Math.Max(0, Math.Min(2, PrefInt("range", 0)));
             // HDR reference white in nits: what maps to full scale. 203 is the BT.2408 diffuse white.
             VideoPlaneCapture.HdrPeakNits = Math.Max(100.0, Math.Min(4000.0, PrefDouble("peak", 203.0)));

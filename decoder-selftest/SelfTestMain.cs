@@ -346,9 +346,8 @@ namespace DecoderSelfTest
                     new { name = "blue", yuv = new[] { 32, 239, 118 }, want = new[] { 0, 0, 255 }, tol = 6 },
                 };
                 VideoPlaneCapture.InputLimited = true;
-                // This section checks matrix and range only. The shadow chroma fade is off because saturated
-                // SDR blue sits at Y=32, inside its band, and comes out as 6,6,183 with it on.
-                double fadeHi = VideoPlaneCapture.ChromaFadeHi; VideoPlaneCapture.ChromaFadeHi = 0;
+                // The shadow chroma fade stays on: saturated blue sits at Y=32, inside its band, and must
+                // keep its colour (it came out 6,6,183 when the fade scaled chroma).
                 foreach (var p in patches)
                 {
                     byte r, g, b;
@@ -356,7 +355,7 @@ namespace DecoderSelfTest
                     int err = Math.Max(Math.Abs(r - p.want[0]), Math.Max(Math.Abs(g - p.want[1]), Math.Abs(b - p.want[2])));
                     Check(err <= p.tol, p.name + " decodes to the patch", r + "," + g + "," + b + " max err " + err);
                 }
-                VideoPlaneCapture.InputLimited = false; VideoPlaneCapture.ChromaFadeHi = fadeHi;
+                VideoPlaneCapture.InputLimited = false;
             }
 
             Console.WriteLine();

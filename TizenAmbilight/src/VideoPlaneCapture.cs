@@ -437,7 +437,7 @@ namespace TizenAmbilight
         /// YuvToRgb); the fade removes this much chroma at black and nothing above the band.</summary>
         public const double ChromaBiasCodes = 4.0;
 
-        public static double ShadowChromaWeight(int Y)
+        public static double ShadowChromaWeight(double Y)
         {
             double lo = ChromaFadeLo, hi = ChromaFadeHi;
             if (hi <= lo) return 1.0;
@@ -521,8 +521,11 @@ namespace TizenAmbilight
             // at a low luma (Y=32 limited) with 100+ codes of chroma and lost a third of it. Shrinking
             // removes a bias-sized offset only, so a neutral shadow decodes neutral and a strong colour
             // keeps all of its chroma.
+            // Keyed on the range-expanded luma, so the band means the same shadow level whether the plane
+            // is full range (black 0) or limited (black 16).
+            double yFade = InputLimited ? (Y - 16) * (255.0 / 219.0) : Y;
             double cbIn = U - 128.0, crIn = V - 128.0;
-            double shrink = ChromaBiasCodes * (1.0 - ShadowChromaWeight(Y));
+            double shrink = ChromaBiasCodes * (1.0 - ShadowChromaWeight(yFade));
             if (shrink > 0.0)
             {
                 double mag = Math.Sqrt(cbIn * cbIn + crIn * crIn);
