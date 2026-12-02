@@ -41,7 +41,6 @@ namespace TizenAmbilight
             public double StaleLevel;   // dim factor to fade to (0.35 = 35%)
             // ---- colour handling ----
             public double Saturation;   // chroma expansion about neutral, applied before the matrix
-            public bool Hdr;            // decode the plane as PQ-encoded HDR
             public bool Gamut;          // convert BT.2020 primaries -> BT.709 for the strip
             public int ZoneSample;      // pixel stride when averaging zones (1 = every pixel)
             public bool ZoneHexAll;     // report every zone in zone_sample_hex (audit tool)
@@ -170,13 +169,22 @@ namespace TizenAmbilight
         /// unavailable.</summary>
         static void LoadConfigFile()
         {
+            string resDir = ResDir();
+            VideoPlaneCapture.StubDir = resDir;   // set here, before the capture backend initialises
+            ConfigFile.Load(
+                System.IO.Path.Combine(resDir, "config.json"),
+                System.IO.Path.Combine(BinResDir(), "config.json"));
+        }
+
+        /// <summary>The TPK's res/ folder: the framework's answer, else the sibling of bin/.</summary>
+        static string ResDir()
+        {
             string resDir = null;
             try { resDir = Application.Current?.DirectoryInfo?.Resource; } catch { }
-            string binDir = AppDomain.CurrentDomain.BaseDirectory ?? "";
-            ConfigFile.Load(
-                string.IsNullOrEmpty(resDir) ? null : System.IO.Path.Combine(resDir, "config.json"),
-                System.IO.Path.Combine(binDir, "..", "res", "config.json"));
+            return string.IsNullOrEmpty(resDir) ? BinResDir() : resDir;
         }
+
+        static string BinResDir() { return System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory ?? "", "..", "res"); }
 
         static Config ReadConfig()
         {
@@ -292,8 +300,15 @@ namespace TizenAmbilight
             if (c.Saturation < 0.0) c.Saturation = 0.0;
             if (c.Saturation > 4.0) c.Saturation = 4.0;
             // The plane carries PQ-encoded HDR on the reference TV (luma ceiling 148 on two unrelated
-            // contents = the PQ code for 203 nits). Set 0 only if your device delivers SDR.
-            c.Hdr = PrefInt("hdr", 1) != 0;
+            // contents = the PQ code for 203 nits); hdr=1 forces that, as before.
+            // hdr: 0 = SDR, 1 = PQ (default), 2 = follow the TV (SignalDetect, AVOC first). Use 2 where
+            // sources differ: the Jellyfin app delivers SDR as limited-range BT.709, the PC input PQ.
+            // range: 0 = automatic (see SignalDetect.RangeMode), 1 = full, 2 = limited.
+            // Any other non-zero value meant PQ before mode 2 existed, so it still does.
+            int hdrPref = PrefInt("hdr", 1);
+            SignalDetect.HdrMode = hdrPref == 0 ? 0 : hdrPref == 2 ? 2 : 1;
+            if (SignalDetect.HdrMode == 2) AvocHdr.Start();   // opt-in: the default never touches avocd
+            SignalDetect.RangeMode = Math.Max(0, Math.Min(2, PrefInt("range", 0)));
             // HDR reference white in nits: what maps to full scale. 203 is the BT.2408 diffuse white.
             VideoPlaneCapture.HdrPeakNits = Math.Max(100.0, Math.Min(4000.0, PrefDouble("peak", 203.0)));
             c.Gamut = PrefInt("gamut", 1) != 0;

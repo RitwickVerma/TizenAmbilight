@@ -6,12 +6,52 @@ identifier.
 
 ## [Unreleased]
 
+### Added
+- **Full-frame capture on Tizen 8.** On the S90C, `libvideo-capture` answered `rc=-95` because its
+  implementation `libvideo-capture-impl-sec.so` failed to load: its `DT_NEEDED` `libtzcapturec.so` is
+  `EPERM` for a sideloaded app. That library is used only for protected content; normal capture is plain
+  DRM ioctls. The app now ships a 1.6 KB stub of that soname (`res/libtzcapturec.so`, source in
+  `TizenAmbilight/native/`) and loads it `RTLD_GLOBAL` before `impl-sec`, only when the system library is
+  refused. Measured on a QE77S90C: `rc=0`, 960x540 NV12, ~33 ms per capture. The stub fails every call,
+  so protected content still falls back to the sampler. Telemetry `tv` reports `preload=`.
+- **Tizen 6.0 (2021) library paths.** `impl-sec` is also looked up by soname and under `/usr/lib`, and
+  `preload=` lists the capture libraries found. Contributed by @rikels (build v11).
+
+### Changed
+- **SDR/HDR and signal range can follow the TV (`hdr=2`, opt-in).** The decoder assumed full-range PQ for
+  everything, but the plane's encoding depends on the source: on an S90C the PC's HDMI input carried
+  full-range PQ, the Jellyfin app limited-range BT.709 for SDR files and limited-range PQ for HDR10. SDR in
+  apps came out too bright with shifted hues (pure green became #00ff91). With `hdr=2` the app reads the
+  TV's own content type and HDMI black level from its AV output control service (`libavoc.so`) on a
+  separate thread, and falls back to a luma-histogram guess on firmware without it. The default stays
+  `hdr=1` (always full-range PQ); AVOC is only verified on Tizen 8, so the poller starts only when `hdr=2`
+  is selected and the default path never calls avocd. `hdr` values other than 0, 1 and 2 still mean PQ.
+  New `range` setting and token (`0` = automatic). Telemetry gains `signal` and `avoc`; harness sections
+  [12] and [13] (build v13). The shadow chroma fade is keyed on the range-expanded luma. (build v15)
+- **Changed meaning of `hdr=0`.** The SDR path now uses the BT.709 matrix instead of BT.601. It still
+  assumes limited range unless `range=1`.
+- **HLG** (`hdr=2` only) is decoded on that SDR path, with no BT.2020 -> 709 conversion.
+
 ### Fixed
 - **Sampler strip pumped on near-static pictures.** The stale-frame fade exists because the video plane
   keeps a closed video's last frame; the sampler measures the picture as shown, so a static picture is
   real. Its point spots read "frozen" whenever the edges were calm, so the strip dimmed after `staleMs`
   and snapped back each time one spot moved (seen on Samsung's HDMI animation). The fade now applies to
   the video plane and file backends only.
+- **HDR lost about two thirds of its saturation.** The HDR decode scaled R'G'B' by one luma factor in the
+  PQ code domain and then treated the result as gamma-2.4 encoded. A saturated colour's PQ codes sit close
+  together, so on an S90C (PC HDMI input, HDR desktop) pure red reached the strip as 135/66/42 and blue as
+  54/34/93. Each channel now goes through the PQ EOTF, BT.2020 -> 709 in linear light, hue-preserving scale
+  above reference white, gamma 2.4 out, so greys do not move: red 248/35/11, blue 59/31/255 on the same patches. The tone curve
+  stays luma-only. Token `hdrlin=0` restores the old path. Telemetry gains `plane_yuv` (raw zone-mean
+  Y/U/V, for fitting against test patches); harness section [11] checks measured patches and that red and
+  blue keep their saturation. (build v12)
+- **Shadow chroma fade left a green cast in HDR and faded real colour.** The fade scaled chroma by its
+  weight, so a dark HDR shadow with the plane's 1-3 code chroma bias still decoded 15/17/17 through the
+  linear decode, and saturated colours at low luma (BT.709 blue, Y=32) lost a third of their chroma. The
+  fade now shrinks the chroma vector by up to 4 codes (the measured bias), tapering to nothing for chroma
+  above 16 codes: the same shadow decodes 16/16/16, saturated blue is unchanged, and nothing above the
+  band changes. (build v14)
 
 ## [1.0.2] — 2026-11-21 (build v8)
 
