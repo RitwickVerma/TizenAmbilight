@@ -36,7 +36,9 @@ identifier.
   linear decode, and saturated colours at low luma (BT.709 blue, Y=32) lost a third of their chroma. The
   fade now shrinks the chroma vector by up to 4 codes (the measured bias), tapering to nothing for chroma
   above 16 codes: the same shadow decodes 16/16/16, saturated blue is unchanged, and nothing above the
-  band changes. (build v14)
+  band changes. (build v14) The cast is removed only near the bottom of the band (Y up to about 24); in
+  the middle it is reduced, not removed (Y=30: 18/22/22, against 13/23/23 with the fade off), and from
+  Y=40 up the fade does nothing, as before.
 
 ## [1.0.2] — 2026-11-21 (build v8)
 
