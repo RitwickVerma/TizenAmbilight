@@ -22,7 +22,7 @@ trade-off, and it is the single most important thing to understand about it:
 | Control channel (`<controlUrl>`) | HTTP GET of a plain-text token body | anyone who can reach the host |
 | Telemetry (`<probeEndpoint>/probe`) | unauthenticated HTTP POST of JSON | anyone who can reach the host |
 | TV local API (`127.0.0.1:8001`) | polled for power state | the app only (loopback) |
-| AV output control (`libavoc.so` -> avocd) | only with `hdr=2`: in-process, read-only queries of the content's HDR type and HDMI black level; no network | the app only |
+| AV output control (`libavoc.so` -> avocd) | only with `hdr=2`: every 0.5 s, three read-only queries to the privileged avocd service (HDR type, HDMI black level, PC mode); the values go into the telemetry `avoc` field. The black-level and PC-mode signatures come from disassembly, so a wrong one would crash the app natively; no network | the app; anyone who can reach the control channel can send `hdr=2` and start the polling |
 
 Out of the box the app sends nothing anywhere: `wledIp`, `controlUrl` and `probeEndpoint` are empty
 until you set them, and the app never opens a listening socket on the TV.

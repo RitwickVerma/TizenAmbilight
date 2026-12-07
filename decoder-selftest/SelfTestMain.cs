@@ -445,12 +445,20 @@ namespace DecoderSelfTest
                 VideoPlaneCapture.YuvToRgb(24, 129, 125, 1.0, 1, 1, 1, true, true, out r2, out g2, out b2);
                 Check(g2 > r2, "fade off: biased shadow decodes green (control)", r2 + "," + g2 + "," + b2);
                 VideoPlaneCapture.ChromaFadeHi = hi; VideoPlaneCapture.ChromaFadeLo = lo;
-                // a REAL colour at low luma is not a bias: saturated blue (BT.709 limited, Y=32) keeps its chroma
+                // a REAL colour at low luma is not a bias: saturated blue (BT.709 limited, Y=32) keeps its chroma.
+                // Decoded as limited range, which is what those codes are.
+                bool limPrev = VideoPlaneCapture.InputLimited;
+                VideoPlaneCapture.InputLimited = true;
                 VideoPlaneCapture.YuvToRgb(32, 240, 118, 1.0, 1, 1, 1, false, false, out r, out g, out b);
                 VideoPlaneCapture.ChromaFadeHi = 0;
                 VideoPlaneCapture.YuvToRgb(32, 240, 118, 1.0, 1, 1, 1, false, false, out r2, out g2, out b2);
                 VideoPlaneCapture.ChromaFadeHi = hi;
                 Check(r == r2 && g == g2 && b == b2, "saturated blue near black keeps its chroma", r + "," + g + "," + b + " vs fade off " + r2 + "," + g2 + "," + b2);
+                // the fade is keyed on range-expanded luma: limited Y=30 is expanded 16.3, below the band, so the
+                // whole 3-code bias goes. Keyed on the raw code (30, mid-band) only ~1.7 codes would go.
+                VideoPlaneCapture.YuvToRgb(30, 128, 125, 1.0, 1, 1, 1, false, false, out r, out g, out b);
+                Check(r == g && g == b, "limited-range shadow keyed on expanded luma decodes neutral", r + "," + g + "," + b);
+                VideoPlaneCapture.InputLimited = limPrev;
                 Check(VideoPlaneCapture.ShadowChromaWeight(18) == 0.0 && VideoPlaneCapture.ShadowChromaWeight(40) == 1.0
                       && VideoPlaneCapture.ShadowChromaWeight(29) > 0.4 && VideoPlaneCapture.ShadowChromaWeight(29) < 0.6,
                       "weight endpoints and midpoint", VideoPlaneCapture.ShadowChromaWeight(29).ToString("0.###"));
