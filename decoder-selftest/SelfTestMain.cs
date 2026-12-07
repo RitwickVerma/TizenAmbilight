@@ -429,6 +429,12 @@ namespace DecoderSelfTest
                 Check(r == g && g == b, "true black with biased V decodes neutral", r + "," + g + "," + b);
                 VideoPlaneCapture.YuvToRgb(24, 129, 125, 1.0, 1, 1, 1, true, true, out r, out g, out b);
                 Check(Math.Abs(r - g) <= 1 && Math.Abs(g - b) <= 1, "dark-film shadow bias stays ~neutral", r + "," + g + "," + b);
+                // mid-band (Y=30, weight ~0.57): the cast is reduced, not removed (18/22/22 vs 13/23/23 fade off)
+                VideoPlaneCapture.YuvToRgb(30, 129, 125, 1.0, 1, 1, 1, true, true, out r, out g, out b);
+                double hi0 = VideoPlaneCapture.ChromaFadeHi; VideoPlaneCapture.ChromaFadeHi = 0;
+                VideoPlaneCapture.YuvToRgb(30, 129, 125, 1.0, 1, 1, 1, true, true, out r2, out g2, out b2);
+                VideoPlaneCapture.ChromaFadeHi = hi0;
+                Check(g - r <= 4 && 2 * (g - r) <= g2 - r2, "mid-band shadow cast reduced (Y=30)", r + "," + g + "," + b + " vs fade off " + r2 + "," + g2 + "," + b2);
                 // above the band the fade must be bit-identical to no fade
                 double lo = VideoPlaneCapture.ChromaFadeLo, hi = VideoPlaneCapture.ChromaFadeHi;
                 VideoPlaneCapture.YuvToRgb(90, 100, 170, 1.0, 1, 1, 1, true, true, out r, out g, out b);
