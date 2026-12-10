@@ -250,6 +250,7 @@ namespace TizenAmbilight
                             _powerOff = false; _powerKnown = true; _powerErr = pr.Error ?? "unknown";
                             Interlocked.Increment(ref _powerFails);
                         }
+                        AvocHdr.Standby = _powerOff;
                     }
                 }
                 catch (Exception e)

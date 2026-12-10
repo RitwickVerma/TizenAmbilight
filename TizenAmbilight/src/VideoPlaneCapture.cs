@@ -79,7 +79,7 @@ namespace TizenAmbilight
     /// No file is written, no /dev node is opened here, and no lock is taken (lockGlobal was measured
     /// to be actively harmful: 0/15 successes at ~1016 ms per call).
     /// </summary>
-    public static class VideoPlaneCapture
+    public static partial class VideoPlaneCapture
     {
         public const string BackendName = "video_plane";
         public const string LibName = "libvideo-capture.so.0.1.0";
@@ -186,6 +186,7 @@ namespace TizenAmbilight
 
             try
             {
+                if (PreloadStatus == "not attempted") PreloadImpl();
                 IntPtr err0 = dlerror();
                 _lib = dlopen(LibName, RTLD_NOW);
                 if (_lib == IntPtr.Zero)
@@ -449,13 +450,17 @@ namespace TizenAmbilight
         /// for dim ones. Live-tunable so the choice is per-content rather than a guess.</summary>
         public static double HdrPeakNits = 203.0;
 
-        /// <summary>Shadow chroma fade band (luma codes). Chroma is 0 at or below <see cref="ChromaFadeLo"/>,
-        /// untouched at or above <see cref="ChromaFadeHi"/>, smoothstep between. Hi &lt;= Lo disables the
-        /// fade. Live tokens `cflo` / `cfhi`; see YuvToRgb for why it exists.</summary>
+        /// <summary>Shadow chroma fade band (luma codes). At or below <see cref="ChromaFadeLo"/> the chroma vector
+        /// loses <see cref="ChromaBiasCodes"/>, at or above <see cref="ChromaFadeHi"/> it is untouched, smoothstep
+        /// between. Hi &lt;= Lo disables the fade. Live tokens `cflo` / `cfhi`; see YuvToRgb for why it exists.</summary>
         public static double ChromaFadeLo = 18.0;
         public static double ChromaFadeHi = 40.0;
 
-        public static double ShadowChromaWeight(int Y)
+        /// <summary>Largest chroma offset the plane shows on neutral shadows (measured up to ~3.5 codes, see
+        /// YuvToRgb); the fade removes this much chroma at black and nothing above the band.</summary>
+        public const double ChromaBiasCodes = 4.0;
+
+        public static double ShadowChromaWeight(double Y)
         {
             double lo = ChromaFadeLo, hi = ChromaFadeHi;
             if (hi <= lo) return 1.0;
@@ -532,15 +537,49 @@ namespace TizenAmbilight
             // dark-scene gamma then lifts it into a visible olive/teal glow. Fading chroma toward neutral
             // below a shadow threshold removes it without inventing colour (it can only remove chroma)
             // and leaves everything above ChromaFadeHi bit-identical. Smoothstep, so no visible knee.
-            saturation *= ShadowChromaWeight(Y);
-            double u = 128.0 + (U - 128.0) * saturation;
-            double v = 128.0 + (V - 128.0) * saturation;
+            //
+            // The fade SHRINKS the chroma vector by up to ChromaBiasCodes rather than scaling it by the
+            // weight. Scaling left a fraction of the bias that the linear HDR decode turned back into a
+            // 2-code green cast (24/129/125 -> 15/17/17), and it also faded REAL colour: saturated blue sits
+            // at a low luma (Y=32 limited) with 100+ codes of chroma and lost a third of it. Shrinking
+            // removes a bias-sized offset only, so a neutral shadow decodes neutral and a strong colour
+            // keeps all of its chroma.
+            // Keyed on the range-expanded luma, so the band means the same shadow level whether the plane
+            // is full range (black 0) or limited (black 16).
+            double yFade = InputLimited ? (Y - 16) * (255.0 / 219.0) : Y;
+            double cbIn = U - 128.0, crIn = V - 128.0;
+            double shrink = ChromaBiasCodes * (1.0 - ShadowChromaWeight(yFade));
+            if (shrink > 0.0)
+            {
+                double mag = Math.Sqrt(cbIn * cbIn + crIn * crIn);
+                // Taper off above twice the bias, gone at four times: a strong colour loses nothing.
+                // (Slope -1/2 at most, so the mapping stays monotonic in magnitude.)
+                if (mag > 2.0 * ChromaBiasCodes) shrink *= Math.Max(0.0, (4.0 * ChromaBiasCodes - mag) / (2.0 * ChromaBiasCodes));
+                double keep = mag > shrink ? (mag - shrink) / mag : 0.0;
+                cbIn *= keep; crIn *= keep;
+            }
+            double u = 128.0 + cbIn * saturation;
+            double v = 128.0 + crIn * saturation;
 
             int R, G, B;
+            // Range: limited-range planes (the TV's own apps, measured black 16) are stretched to full
+            // range first so both paths below see 0..255 codes. See SignalDetect.
+            double Yf = Y, cbf = u - 128.0, crf = v - 128.0;
+            if (InputLimited)
+            {
+                Yf = (Y - 16) * (255.0 / 219.0); if (Yf < 0) Yf = 0;
+                cbf *= 255.0 / 224.0; crf *= 255.0 / 224.0;
+            }
             if (hdr)
             {
-                // HDR path: BT.2020 non-constant-luminance, FULL range, matrixed in the PQ CODE domain.
-                double cb = u - 128.0, cr = v - 128.0;
+                // HDR path: BT.2020 non-constant-luminance, matrixed in the PQ CODE domain.
+                double cb = cbf, cr = crf;
+                if (LinearHdrDecode)
+                {
+                    PqDecodeLinear(Yf + 1.4746 * cr, Yf - 0.164553 * cb - 0.571353 * cr, Yf + 1.8814 * cb,
+                                   gamut709, out R, out G, out B);
+                    goto scaled;
+                }
                 int R0 = Clamp255(Y + 1.4746 * cr);
                 int G0 = Clamp255(Y - 0.164553 * cb - 0.571353 * cr);
                 int B0 = Clamp255(Y + 1.8814 * cb);
@@ -576,15 +615,14 @@ namespace TizenAmbilight
             }
             else
             {
-                int yy = Y - 16; if (yy < 0) yy = 0;
-                int uu = (int)Math.Round(u) - 128;
-                int vv = (int)Math.Round(v) - 128;
-
-                R = (298 * yy + 409 * vv + 128) >> 8;
-                G = (298 * yy - 100 * uu - 208 * vv + 128) >> 8;
-                B = (298 * yy + 516 * uu + 128) >> 8;
+                // SDR path: BT.709 (HD video, measured on the Jellyfin app), gamma codes passed through.
+                // It used BT.601 limited range before AVOC/SignalDetect, which tinted greens and assumed the range.
+                R = (int)Math.Round(Yf + 1.5748 * crf);
+                G = (int)Math.Round(Yf - 0.187324 * cbf - 0.468124 * crf);
+                B = (int)Math.Round(Yf + 1.8556 * cbf);
             }
 
+        scaled:
             R = (int)Math.Round(R * kr);
             G = (int)Math.Round(G * kg);
             B = (int)Math.Round(B * kb);
@@ -594,6 +632,10 @@ namespace TizenAmbilight
             if (B < 0) B = 0; else if (B > 255) B = 255;
             rOut = (byte)R; gOut = (byte)G; bOut = (byte)B;
         }
+
+        /// <summary>The plane is limited range (Y 16-235, C 16-240); set per frame from
+        /// <see cref="SignalDetect.UseLimited"/>. False = full range, as on the PC's HDMI input.</summary>
+        public static bool InputLimited = false;
 
         /// <summary>BT.2020 primaries -> BT.709 primaries, in LINEAR light.
         ///

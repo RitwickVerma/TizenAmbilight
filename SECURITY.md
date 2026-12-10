@@ -17,10 +17,12 @@ trade-off, and it is the single most important thing to understand about it:
 | Surface | What it is | Who can reach it |
 |---|---|---|
 | Capture (`secvideo_api_capture_*`) | runs in-process on the TV | the app only |
+| `res/libtzcapturec.so` stub | loaded only when the TV refuses its own library; every function returns failure, so it cannot capture protected content | the app only |
 | WLED DRGB output | UDP :21324, **no authentication in the protocol** | anyone on the LAN can also send it, and WLED cannot tell senders apart |
 | Control channel (`<controlUrl>`) | HTTP GET of a plain-text token body | anyone who can reach the host |
 | Telemetry (`<probeEndpoint>/probe`) | unauthenticated HTTP POST of JSON | anyone who can reach the host |
 | TV local API (`127.0.0.1:8001`) | polled for power state | the app only (loopback) |
+| AV output control (`libavoc.so` -> avocd) | only with `hdr=2`: every 0.5 s, three read-only queries to the privileged avocd service (HDR type, HDMI black level, PC mode); the values go into the telemetry `avoc` field. The black-level and PC-mode signatures come from disassembly, so a wrong one would crash the app natively; no network | the app; anyone who can reach the control channel can send `hdr=2` and start the polling |
 
 Out of the box the app sends nothing anywhere: `wledIp`, `controlUrl` and `probeEndpoint` are empty
 until you set them, and the app never opens a listening socket on the TV.

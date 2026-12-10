@@ -110,7 +110,8 @@ also does not automatically load the form from this repository.
 | `mapOffset` / `mapReverse` | `0` / `0` | where the strip starts and which way it runs (see above) |
 | `outputEnabled` | `true` | master switch for UDP output |
 | **Colour and tone** | | |
-| `hdr` | `1` | decode the plane as PQ (HDR). Set `0` only if your TV delivers SDR. |
+| `hdr` | `1` | `1` = always PQ (HDR); `2` = follow the TV (its AVOC content type: SDR, HDR10, HLG, HDR10+), falling back to a guess from the picture on firmware without AVOC; `0` = always SDR (BT.709). HLG is decoded on the SDR path without BT.2020 -> 709. AVOC is only verified on Tizen 8, so `2` is opt-in |
+| `range` | `0` | `0` = automatic: with `hdr=2` the TV's effective HDMI black level (Low = limited, Normal = full), else the picture's; with `hdr=1` full; with `hdr=0` limited. `1` = always full; `2` = always limited |
 | `gamut` | `1` | convert BT.2020 to BT.709 for the LEDs |
 | `peak` | `203` | nits that map to full scale (100–4000) |
 | `adaptiveGamma` | `1` | scene-adaptive tone curve |
@@ -178,8 +179,9 @@ string-valued token is dropped silently. NaN and Infinity are rejected explicitl
 | `alpha` / `afast` / `acut` | 0.02–1 / 0.02–1 / 0–200 | smoothing |
 | `gamma` / `gain` / `black` | 1–4 / 0.1–8 / 0–200 | tone curve |
 | `ag` / `gmin` / `gmax` / `atau` | 0/1 / 0.5–3 / 0.5–4 / 0.2–60 | adaptive gamma |
-| `sat` / `hdr` / `gamut` / `peak` | 0–4 / 0/1 / 0/1 / 100–4000 | colour |
-| `cflo` / `cfhi` | 0–255 / 0–255 (default 18 / 40) | shadow chroma fade: chroma is faded to neutral below `cflo` luma and untouched above `cfhi` (smoothstep between). Removes the TV's near-black chroma bias that reads as a green cast in dark scenes. `cfhi` ≤ `cflo` turns it off. |
+| `sat` / `hdr` / `range` / `gamut` / `peak` | 0–4 / 0–2 / 0–2 / 0/1 / 100–4000 | colour |
+| `hdrlin` | 0/1 | HDR decode: 1 = per-channel PQ to linear light (default), 0 = the older luma-scaled code-domain path, for A/B comparison |
+| `cflo` / `cfhi` | 0–255 / 0–255 (default 18 / 40) | shadow chroma fade: up to 4 codes of chroma (the size of the bias) are removed below `cflo` luma, none above `cfhi` (smoothstep between), so strong colours near black keep their saturation. Removes the TV's near-black chroma bias that reads as a green cast in dark scenes. `cfhi` ≤ `cflo` turns it off. |
 | `spatial` / `punch` / `floor` | 0–1 / 0–1 / 0–255 | ambience |
 | `stale` / `stalevel` | 0–600000 ms / 0–1 | stale-picture fade |
 | `bars` / `brows` / `bthr` | 0/1 / 0/1 / 4–80 | black-bar detection |
