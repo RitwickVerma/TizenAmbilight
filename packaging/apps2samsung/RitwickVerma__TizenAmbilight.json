@@ -61,6 +61,15 @@
         "replace": "\"ppiZones\": {value},"
       },
       {
+        "key": "hdr",
+        "label": "Optional. Colour mode: 0 = SDR TV, 1 = default (always full-range HDR/PQ), 2 = follow the TV's content type and HDMI black level (verified only on Tizen 8). Leave blank for 1",
+        "type": "number",
+        "required": false,
+        "pattern": "^[012]$",
+        "find": "\"hdr\": 1,",
+        "replace": "\"hdr\": {value},"
+      },
+      {
         "key": "edge_top",
         "label": "Optional. LEDs on the top edge? 1 = enabled, 0 = disabled. Leave blank to enable",
         "type": "number",

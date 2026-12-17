@@ -358,6 +358,39 @@ namespace DecoderSelfTest
                 VideoPlaneCapture.InputLimited = false;
             }
 
+            // Issue #27: Samsung Q60T (2020, Tizen 5.5), an Apple TV playing a Rec.709 SDR clip over HDMI. The plane
+            // arrives as full-range BT.2020/PQ, so the default hdr=1 path must decode it. Plane zone means (Y,Cb,Cr)
+            // measured by the reporter; his host build of the same approach gave red 255,22,0 at the WLED packet.
+            Console.WriteLine();
+            Console.WriteLine("[14] hdr=1 decode of the Q60T (2020, Tizen 5.5) SDR patches captured as BT.2020/PQ (issue #27)");
+            {
+                var patches = new[] {
+                    new { name = "red", yuv = new[] { 95, 107, 155 } },
+                    new { name = "green", yuv = new[] { 135, 103, 117 } },
+                    new { name = "blue", yuv = new[] { 62, 172, 136 } },
+                    new { name = "white", yuv = new[] { 148, 128, 128 } },
+                };
+                bool prevLin = VideoPlaneCapture.LinearHdrDecode, prevLim = VideoPlaneCapture.InputLimited;
+                double prevPeak = VideoPlaneCapture.HdrPeakNits;
+                VideoPlaneCapture.LinearHdrDecode = true; VideoPlaneCapture.InputLimited = false; VideoPlaneCapture.HdrPeakNits = 203.0;
+                var got = new Dictionary<string, int[]>();
+                foreach (var p in patches)
+                {
+                    byte r, g, b;
+                    // The app's own call for hdr=1: PQ decode with BT.2020 -> 709 in linear light.
+                    VideoPlaneCapture.YuvToRgb(p.yuv[0], p.yuv[1], p.yuv[2], 1.0, 1, 1, 1, true, true, out r, out g, out b);
+                    got[p.name] = new[] { (int)r, (int)g, (int)b };
+                    Console.WriteLine("        " + p.name + " -> " + r + "," + g + "," + b);
+                }
+                int[] red = got["red"], green = got["green"], blue = got["blue"], white = got["white"];
+                Check(red[0] >= 240 && red[1] <= 40 && red[2] <= 10, "red is saturated red (reporter: about 255,22,0)", string.Join(",", red));
+                Check(green[1] >= 200 && green[1] - Math.Max(green[0], green[2]) >= 100, "green has a dominant G", string.Join(",", green));
+                Check(blue[2] >= 200 && blue[2] - Math.Max(blue[0], blue[1]) >= 100, "blue has a dominant B", string.Join(",", blue));
+                int wSpread = Math.Max(white[0], Math.Max(white[1], white[2])) - Math.Min(white[0], Math.Min(white[1], white[2]));
+                Check(wSpread <= 4 && white[0] >= 200, "white is neutral (spread <= 4 codes)", string.Join(",", white) + " spread " + wSpread);
+                VideoPlaneCapture.LinearHdrDecode = prevLin; VideoPlaneCapture.InputLimited = prevLim; VideoPlaneCapture.HdrPeakNits = prevPeak;
+            }
+
             Console.WriteLine();
             Console.WriteLine("[13] SDR/HDR and range detection from the luma histogram");
             {

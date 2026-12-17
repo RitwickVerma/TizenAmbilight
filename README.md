@@ -59,7 +59,7 @@ that TV. Other models are untested, not known to fail.
 | 2026 | 10.0 | ❔ Untested on 2026 models |
 | 2022–2024 | 6.5–8.0 | ⚠️ One report: a 2023 S90C (`QE77S90CATXXH`, Tizen 8.0, partner certificate) runs the `tizen90` build, Full-frame capture works through the bundled `libtzcapturec` stub (see [development](docs/development.md#tizen-8-capture-stub)); the hardware sampler covers DRM-protected video. Earlier builds had the sampler only (12 spots, release 1.0.2 / build v7 or later). A 2023 Crystal UHD (`TU65CU8005KXXC`, partner certificate, [#5](https://github.com/RitwickVerma/TizenAmbilight/issues/5), [#8](https://github.com/RitwickVerma/TizenAmbilight/issues/8)) captures the video plane at ~12.5 fps, but its hardware sampler does not start (`ppi_ve_get_rgb_measure_condition rc=-1`, 0 slots), so the strip goes dark during DRM playback. Other models untested. |
 | 2021 | 6.0 | ❌ One report (QN90A, [#2](https://github.com/RitwickVerma/TizenAmbilight/issues/2)): starts only after retargeting to `tizen80`; the video-plane call exists with the documented layout but returns `rc=-95`. Was the build signed partner? Open question. |
-| 2020 | 5.5 | ✅ One report: a 2020 TU7000 (`UA55TU7000`, partner certificate) works after retargeting to `tizen60` (csproj `TargetFramework` and manifest `api-version` 5.5); the `tizen90` build is refused with install error [118,-4]. Full-frame video-plane capture at ~60 fps (`targetFps` 60), including HDMI sources and the TV's own Netflix/YouTube. The plane is SDR (`hdr` 0), 720x540 packed, with letterbox bars in it (`barRows` 1); it needs the 0x0 plane-size fix. |
+| 2020 | 5.5 | ⚠️ Three reports. The video plane is captured only with a **local build retargeted to Tizen 5.5** (`api-version` 5.5, `tizen60` target) and a partner certificate, not with the release TPK (`tizen90`), which a TU7000 refuses with install error [118,-4]. **TU7000** (`UA55TU7000`, [#15](https://github.com/RitwickVerma/TizenAmbilight/issues/15)): full-frame capture at ~60 fps (`targetFps` 60) from HDMI sources and the TV's own Netflix/YouTube; the plane is SDR (`hdr` 0), 720x540 packed, with letterbox bars in it (`barRows` 1), and needs the 0x0 plane-size fix. **Q60T** (`QE55Q60TAUXXH`, [#27](https://github.com/RitwickVerma/TizenAmbilight/issues/27)): the strip works from an Apple TV over HDMI, and an SDR clip arrives as full-range BT.2020/PQ, which the default `hdr` 1 decodes (tested on a local 5.5 build, not yet on a release). **Q80T** (`QE55Q80TCTXZG`, [#12](https://github.com/RitwickVerma/TizenAmbilight/issues/12), a HyperTizen-based build, not this app): capture works from HDMI with the 7.x-and-below capture struct layout, and DRM content returns `-4`. |
 | 2019 and older | ≤ 5.0 | ❌ Unknown, probably not without porting work. Untested. |
 
 What the app needs from the TV:
@@ -153,12 +153,13 @@ TizenAmbilight is listed in the Apps2Samsung
 | Where the strip's first LED sits, counted clockwise from the screen's top-left corner | `0` |
 | Strip runs counter-clockwise? | `0` |
 | *(optional)* Spots measured under DRM content (`ppiZones`, 4-73) | `24` |
+| *(optional)* Colour mode (`hdr`): `0` = SDR TV, `1` = always full-range HDR/PQ, `2` = follow the TV's content type and HDMI black level (verified only on Tizen 8) | `1`; blank = `1` |
 | *(optional, with the updated catalog entry)* Top / right / bottom / left edge enabled | `1` = enabled, `0` = disabled; blank = enabled |
 
 4. Power-cycle the TV (see [Starting it](#starting-it)).
 
 Not sure about the mapping answers? Use `0` and `0`, then see [Getting the LED mapping right](docs/configuration.md#getting-the-led-mapping-right).
-Leave the optional field alone unless you know you want it. To change an answer later, install again
+Leave the optional fields alone unless you know you want them. To change an answer later, install again
 with the new values (read [Updating safely](#updating-safely) first).
 
 > [!IMPORTANT]
