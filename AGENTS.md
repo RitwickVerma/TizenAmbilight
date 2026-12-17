@@ -7,7 +7,7 @@ Build (needs .NET 8 SDK only; `Tizen.NET.Sdk/1.1.9` restored from NuGet, no Tize
 ```bash
 dotnet msbuild TizenAmbilight/TizenAmbilight.csproj -restore -t:Rebuild -p:Configuration=Release -v:m
 ```
-Output: `TizenAmbilight/bin/Release/tizen90/dev.ritwickverma.TizenAmbilight-1.0.2.tpk` (log prints `is signed with Default Certificates!`; that TPK installs on no retail TV until re-signed).
+Output: `TizenAmbilight/bin/Release/tizen90/dev.ritwickverma.TizenAmbilight-1.1.0.tpk` (log prints `is signed with Default Certificates!`; that TPK installs on no retail TV until re-signed).
 Settings: `TizenAmbilight/config.json` (gitignored, holds LAN addresses) is bundled as `res/config.json`; without it the committed template `config.example.json` ships instead. The owner's local `config.json` reproduces the pre-v5 defaults; never commit it.
 
 Helpers (host side, plain `python3`, stdlib only):
@@ -32,7 +32,7 @@ cd decoder-selftest
 python3 gen_testdata.py
 dotnet run --project DecoderSelfTest.csproj
 ```
-Expected: `PASSED 184   FAILED 0`.
+Expected: `PASSED 191   FAILED 0`.
 
 CI: `.gitlab-ci.yml` (lint job + one .NET build-and-test job; runs on the linked shared runner). The GitLab project push-mirrors every branch and tag to GitHub, where `.github/workflows/ci.yml` repeats the checks and `release.yml` publishes a GitHub Release with the TPK on a `vX.Y.Z` tag that must equal the manifest version. Apps2Samsung installs from that GitHub release.
 

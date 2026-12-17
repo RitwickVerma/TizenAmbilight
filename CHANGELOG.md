@@ -4,7 +4,7 @@ All notable changes. The format follows [Keep a Changelog](https://keepachangelo
 versions follow the TPK manifest version. `Ambilight.Version` (reported in telemetry) is the build
 identifier.
 
-## [Unreleased]
+## [1.1.0] — 2026-12-17 (build v16)
 
 ### Added
 - **Full-frame capture on Tizen 8.** On the S90C, `libvideo-capture` answered `rc=-95` because its
@@ -16,6 +16,14 @@ identifier.
   so protected content still falls back to the sampler. Telemetry `tv` reports `preload=`.
 - **Tizen 6.0 (2021) library paths.** `impl-sec` is also looked up by soname and under `/usr/lib`, and
   `preload=` lists the capture libraries found. Contributed by @rikels (build v11).
+- **`hdr` in the Apps2Samsung install form.** An optional field takes `0` (SDR TV), `1` (default, always
+  full-range PQ) or `2` (follow the TV's content type and HDMI black level; verified only on Tizen 8).
+  Leaving it blank keeps `1`: `config.example.json` now carries `"hdr": 1` and
+  `tools/check-apps2samsung.py` checks the field's pattern, its patch and that default.
+- **Decoder regression case for a 2020 Q60T** (issue #27, Tizen 5.5, an SDR Apple TV clip captured as
+  full-range BT.2020/PQ). Harness section [14] runs the reporter's measured red, green, blue and white plane
+  means through the default `hdr=1` decode: red 251/18/0 (reporter's host build: 255/22/0), dominant green
+  and blue, neutral white. 191 harness checks (build v16).
 
 ### Changed
 - **SDR/HDR and signal range can follow the TV (`hdr=2`, opt-in).** The decoder assumed full-range PQ for
@@ -31,6 +39,9 @@ identifier.
 - **Changed meaning of `hdr=0`.** The SDR path now uses the BT.709 matrix instead of BT.601. It still
   assumes limited range unless `range=1`.
 - **HLG** (`hdr=2` only) is decoded on that SDR path, with no BT.2020 -> 709 conversion.
+- **README: 2020 TVs on Tizen 5.5.** The compatibility table now records the three reports: a TU7000
+  (#15), a Q60T (#27) and a HyperTizen-based build on a Q80T (#12). Capture works only with a local build
+  retargeted to Tizen 5.5 (`api-version` 5.5, `tizen60`), not with the release TPK (`tizen90`).
 
 ### Fixed
 - **Sampler strip pumped on near-static pictures.** The stale-frame fade exists because the video plane

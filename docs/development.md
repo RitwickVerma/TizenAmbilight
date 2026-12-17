@@ -62,8 +62,8 @@ To do it yourself:
 
    ```bash
    cd TizenAmbilight/bin/Release/tizen90
-   tizen package -t tpk -s <your-profile> -- dev.ritwickverma.TizenAmbilight-1.0.2.tpk
-   tizen install -n dev.ritwickverma.TizenAmbilight-1.0.2.tpk -t <device-name>
+   tizen package -t tpk -s <your-profile> -- dev.ritwickverma.TizenAmbilight-1.1.0.tpk
+   tizen install -n dev.ritwickverma.TizenAmbilight-1.1.0.tpk -t <device-name>
    ```
 
    Read [Updating safely](../README.md#updating-safely) before installing over a running copy.
