@@ -4,7 +4,7 @@ All notable changes. The format follows [Keep a Changelog](https://keepachangelo
 versions follow the TPK manifest version. `Ambilight.Version` (reported in telemetry) is the build
 identifier.
 
-## [1.1.0] — 2026-12-17 (build v16)
+## [1.1.0] — 2026-12-16 (build v16)
 
 ### Added
 - **Full-frame capture on Tizen 8.** On the S90C, `libvideo-capture` answered `rc=-95` because its
