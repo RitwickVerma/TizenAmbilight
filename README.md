@@ -153,12 +153,13 @@ TizenAmbilight is listed in the Apps2Samsung
 | Where the strip's first LED sits, counted clockwise from the screen's top-left corner | `0` |
 | Strip runs counter-clockwise? | `0` |
 | *(optional)* Spots measured under DRM content (`ppiZones`, 4-73) | `24` |
+| *(optional)* Colour mode (`hdr`): `0` = SDR TV, `1` = always full-range HDR/PQ, `2` = follow the TV's content type and HDMI black level (verified only on Tizen 8) | `1`; blank = `1` |
 | *(optional, with the updated catalog entry)* Top / right / bottom / left edge enabled | `1` = enabled, `0` = disabled; blank = enabled |
 
 4. Power-cycle the TV (see [Starting it](#starting-it)).
 
 Not sure about the mapping answers? Use `0` and `0`, then see [Getting the LED mapping right](docs/configuration.md#getting-the-led-mapping-right).
-Leave the optional field alone unless you know you want it. To change an answer later, install again
+Leave the optional fields alone unless you know you want them. To change an answer later, install again
 with the new values (read [Updating safely](#updating-safely) first).
 
 > [!IMPORTANT]

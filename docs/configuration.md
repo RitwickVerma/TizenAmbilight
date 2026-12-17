@@ -87,6 +87,8 @@ With `test=1`, only installed edges appear in their usual test colours (bottom =
 The catalog entry in `packaging/apps2samsung/` exposes each edge as an optional
 number field: `1` enables it, `0` disables it, and leaving it blank keeps it enabled.
 For bottom only, enter top = `0`, right = `0`, bottom = `1`, left = `0`.
+The optional `hdr` field takes `0` (SDR TV), `1` (always full-range PQ) or `2` (follow the TV's
+content type and HDMI black level; verified only on Tizen 8). Leaving it blank keeps `1`.
 The installer writes these values into `res/config.json` before signing the TPK.
 
 The official Apps2Samsung catalog is maintained separately in
@@ -110,7 +112,7 @@ also does not automatically load the form from this repository.
 | `mapOffset` / `mapReverse` | `0` / `0` | where the strip starts and which way it runs (see above) |
 | `outputEnabled` | `true` | master switch for UDP output |
 | **Colour and tone** | | |
-| `hdr` | `1` | `1` = always PQ (HDR); `2` = follow the TV (its AVOC content type: SDR, HDR10, HLG, HDR10+), falling back to a guess from the picture on firmware without AVOC; `0` = always SDR (BT.709). HLG is decoded on the SDR path without BT.2020 -> 709. AVOC is only verified on Tizen 8, so `2` is opt-in |
+| `hdr` | `1` | `1` = always PQ (HDR); `2` = follow the TV (its AVOC content type: SDR, HDR10, HLG, HDR10+), falling back to a guess from the picture on firmware without AVOC; `0` = always SDR (BT.709). HLG is decoded on the SDR path without BT.2020 -> 709. AVOC is only verified on Tizen 8, so `2` is opt-in. Also in the Apps2Samsung form as an optional field. |
 | `range` | `0` | `0` = automatic: with `hdr=2` the TV's effective HDMI black level (Low = limited, Normal = full), else the picture's; with `hdr=1` full; with `hdr=0` limited. `1` = always full; `2` = always limited |
 | `gamut` | `1` | convert BT.2020 to BT.709 for the LEDs |
 | `peak` | `203` | nits that map to full scale (100–4000) |
